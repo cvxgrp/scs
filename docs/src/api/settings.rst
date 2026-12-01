@@ -97,14 +97,14 @@ They are set in the :ref:`ScsSettings <ScsSettings>` struct.
      - 1
    * - :code:`acceleration_regularization`
      - :code:`scs_float`
-     - Tikhonov regularization :math:`\epsilon` for the AA least-squares solve. A positive value is relative: :math:`\epsilon` is the value times :math:`\|S_k\|_F \|Y_k\|_F` for type-I and times :math:`\|Y_k\|_F^2` for type-II. A negative value is absolute: :math:`\epsilon` is its magnitude, with no scaling. :code:`0` turns the regularization off. The default is tuned for type-I; type-II is typically more stable and tolerates a smaller value (e.g. :code:`1e-12`). See :ref:`acceleration`.
+     - Tikhonov regularization :math:`\epsilon` for the AA least-squares solve. A positive value is relative: :math:`\epsilon` is the value times :math:`\|S_k\|_F \|Y_k\|_F` for type-I and times :math:`\|Y_k\|_F^2` for type-II. A negative value is absolute: :math:`\epsilon` is its magnitude, with no scaling. :code:`0` turns the regularization off. The default was chosen for type-I, together with :code:`acceleration_relaxation`; with type-II set a small value such as :code:`1e-12`. See :ref:`acceleration`.
      - :math:`(-\infty, \infty)`
-     - 1e-8
+     - 1
    * - :code:`acceleration_relaxation`
      - :code:`scs_float`
      - AA relaxation factor :math:`\beta`; :code:`1.0` recovers vanilla AA. See :ref:`acceleration`.
      - :math:`[0, 2]`
-     - 1.0
+     - 0.5
    * - :code:`write_data_filename`
      - :code:`char *`
      - If this is set the problem data is dumped to this filename.

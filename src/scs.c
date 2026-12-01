@@ -484,7 +484,7 @@ static scs_int validate_settings(const ScsSettings *stgs) {
     return -1;
   }
   if (stgs->acceleration_interval <= 0) {
-    scs_printf("acceleration_interval must be positive (10 works well).\n");
+    scs_printf("acceleration_interval must be positive (the default is 5).\n");
     return -1;
   }
   if (stgs->acceleration_lookback < 0) {

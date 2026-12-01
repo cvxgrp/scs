@@ -223,9 +223,11 @@ static const char *test_update_settings_matches_init(void) {
 #ifndef SFLOAT
   /* In single precision the counts of the two tolerances overlap (with
    * Accelerate the base settings took 350 to 500 iterations and the tight
-   * ones 375 to 525), so only double precision checks it, where they are 275
-   * and 175 on every backend; the stored settings above and the max_iters
-   * update below show the call took effect in both. */
+   * ones 375 to 525), so only double precision checks it, where they were
+   * 275 and 175 on every backend with the AA defaults before SCS 3.4.0, and
+   * are 475 and 225 (375 and 225 with CPU CG) with 3.4.0's on macOS arm64;
+   * the stored settings above and the max_iters update below show the call
+   * took effect in both. */
   if (info.iter <= base_info.iter) {
     fail = "update_settings_matches_init: tighter tolerances had no effect";
     goto out;
@@ -300,7 +302,11 @@ static const char *test_update_settings_refused(void) {
     case 8:
       bad.acceleration_regularization = 2 * base.acceleration_regularization;
       break;
-    case 9: bad.acceleration_relaxation = 0.5; break;
+    /* half the default, a change for any positive default (the default is
+     * 0.5 since 3.4.0, so the constant 0.5 used before was no change) */
+    case 9:
+      bad.acceleration_relaxation = 0.5 * base.acceleration_relaxation;
+      break;
     case 10: bad.write_data_filename = "update_settings_never_written"; break;
     }
     if (scs_update_settings(w, &bad) >= 0) {

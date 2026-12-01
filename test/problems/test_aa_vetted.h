@@ -354,7 +354,9 @@ static const char *aa_vetted_logged(scs_int n, scs_float eps, scs_int ulps,
  * and at most 2,000 iterations each. Measured on macOS arm64 with QDLDL (and
  * CPU CG): at interval 1, 34 (32) checks that waited and changed the scale
  * and 22 (16) scale changes at an accepted step; at the other intervals, 15
- * (15) and 12 (12). The test asks for at least one of each, and at interval 1
+ * (15) and 12 (12). With the AA defaults of SCS 3.4.0 (regularization 1,
+ * relaxation 0.5; before: 1e-8 and 1.0) these are 26 (34) and 36 (35), and 3
+ * (7) and 28 (27). The test asks for at least one of each, and at interval 1
  * for at least one change at an accepted step. Before the change no check
  * ever waited (and this test stops earlier, at an AA step made at the last
  * iteration of a solve that ran out of iterations).
@@ -430,7 +432,9 @@ static const char *test_aa_vetted_structure(void) {
  * at the last iteration in 9 of these 17 solves with QDLDL and in 7 with CPU
  * CG (macOS arm64). A solve that converges first does not test the last
  * iteration (with CG, 5 of the 17 solved in 200 iterations), so the test asks
- * only that some solve ran out of iterations (all 17 with QDLDL, 12 with CG).
+ * only that some solve ran out of iterations (all 17 with QDLDL, 12 with CG;
+ * 11 with either at the AA defaults of SCS 3.4.0, regularization 1 and
+ * relaxation 0.5).
  */
 static const char *test_aa_vetted_last_iter(void) {
 #if NO_READ_WRITE > 0
@@ -562,8 +566,11 @@ static const char *test_aa_vetted_repeat(void) {
  * these four solves took 17,475 to 17,775 iterations with 66 to 77 updates
  * (three) or did not solve within 22,600 (one). Other linear solvers are not
  * asserted: CPU CG solved 39 of the 40 before the change (and all 40 with it,
- * in 2,800 to 4,626 iterations), and the others were not measured. The tiny
- * entries need double precision.
+ * in 2,800 to 4,626 iterations), and the others were not measured. These
+ * counts are at the AA defaults before SCS 3.4.0 (regularization 1e-8,
+ * relaxation 1.0); at 3.4.0's (1 and 0.5) the four solves take 2,525 to
+ * 2,825 iterations with 11 or 12 updates (macOS arm64). The tiny entries need
+ * double precision.
  */
 static const char *test_aa_vetted_huestis(void) {
 #ifdef SFLOAT

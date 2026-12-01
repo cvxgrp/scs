@@ -40,14 +40,21 @@ typedef scs_int aa_int;
  * @param regularization    Tikhonov regularization for the AA least-squares
  *                          system. Three modes, selected by sign:
  *                            > 0 : problem-scaled, r = regularization *
- *                                  ||A||_F ||Y||_F. Type-I: 1e-8 works well;
- *                                  Type-II: more stable, 1e-12 often fine.
+ *                                  ||A||_F ||Y||_F. SCS passes 1 by default
+ *                                  (AA_REGULARIZATION in glbopts.h, chosen
+ *                                  for type-I with relaxation 0.5); for
+ *                                  type-II, 1e-12 and 1e-10 passed SCS's
+ *                                  HUESTIS check and 1e-8 and 1e-6 did
+ *                                  not.
  *                            < 0 : pinned absolute, r = -regularization
  *                                  (no Frobenius scaling — useful when the
  *                                  problem scale is known).
  *                            = 0 : no regularization.
  *                          Only non-finite values (NaN/Inf) are rejected.
- * @param relaxation        float \in [0,2], mixing parameter (1.0 is vanilla)
+ * @param relaxation        float \in [0,2], mixing parameter (1.0 is vanilla;
+ *                          SCS passes 0.5 by default, AA_RELAXATION in
+ *                          glbopts.h). A value other than 1.0 costs one more
+ *                          dim-vector of memory and one gemv per step.
  * @param safeguard_factor  factor that controls safeguarding checks
  *                          larger is more aggressive but less stable
  * @param max_weight_norm   float, maximum norm of AA weights

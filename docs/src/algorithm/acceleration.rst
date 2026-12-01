@@ -127,18 +127,22 @@ matrix.
 In SCS
 ------
 
-In SCS both types of acceleration are available, though by default type-I is
-used since it tends to have better performance.  If you wish to use AA then set
+In SCS both types of acceleration are available, and type-I is the default;
+the defaults of the other AA settings were chosen for it (see
+:ref:`aa_defaults`).  If you wish to use AA then set
 the :code:`acceleration_lookback` setting to a positive value (10 works well for
 many problems and is the default). This setting corresponds to :math:`m`, the
 maximum number of SCS iterates that AA will use to extrapolate to the new point.
 Set :code:`acceleration_lookback` to :code:`0` to disable AA entirely.
 
 To select type-II acceleration set :code:`acceleration_type_1` to :code:`0`
-(the default :code:`1` selects type-I). Type-II is more numerically stable than
-type-I but typically slower; users switching to type-II usually also lower
-:code:`acceleration_regularization` (e.g. :code:`1e-12`) since the default is
-tuned for type-I.
+(the default :code:`1` selects type-I). The defaults of
+:code:`acceleration_regularization` and :code:`acceleration_relaxation` were
+chosen for type-I (see :ref:`aa_defaults`) and were not measured with
+type-II. With type-II, also set :code:`acceleration_regularization` to a small
+value such as :code:`1e-12`: with SCS's safeguard, type-II at :code:`1e-12`
+and :code:`1e-10` (relaxation :code:`1.0`) passed the HUESTIS check described
+under `Safeguarding`_, and at :code:`1e-8` and :code:`1e-6` it did not.
 
 The setting :code:`acceleration_interval` controls how frequently AA is applied.
 If :code:`acceleration_interval` :math:`=k` for some integer :math:`k \geq 1`
@@ -178,8 +182,8 @@ regularization used in that solve.
 Regularization
 """"""""""""""
 
-By default we also add a small amount of regularization to the matrices
-that are being inverted in the above expressions, ie, in the type-II update
+By default we also add regularization to the matrices that are being
+inverted in the above expressions, ie, in the type-II update
 
 .. math::
    (Y_k^\top Y_k)^{-1} \text{ becomes } (Y_k^\top Y_k + \epsilon I)^{-1}
@@ -203,9 +207,15 @@ to solve the equations.
 The setting :code:`acceleration_regularization` controls :math:`\epsilon`: a
 positive value is scaled by the norms of the matrices, a negative value is
 used as it is (its magnitude), and zero turns the regularization off (see
-:ref:`settings`). The
-default (:code:`1e-8`) is tuned for type-I; type-II is typically run with a
-smaller value such as :code:`1e-12`.
+:ref:`settings`). For type-I a positive value :math:`\lambda` gives
+:math:`\epsilon = \lambda \|S_k\|_F \|Y_k\|_F`, and for type-II
+:math:`\epsilon = \lambda \|Y_k\|_F^2`. The default is :code:`1`, chosen
+for type-I (see :ref:`aa_defaults`). Since :math:`\|S_k^\top Y_k\|_2 \leq
+\|S_k\|_F \|Y_k\|_F`, at :code:`1` the shift is at least as large as the
+matrix it regularizes, so it shrinks the weights :math:`\gamma` of every step,
+most where :math:`S_k^\top Y_k` is nearly singular and the weights would
+otherwise be very large. With type-II set a small value such as
+:code:`1e-12` (see `In SCS`_ above).
 
 Max :math:`\gamma` norm
 """""""""""""""""""""""
@@ -274,6 +284,87 @@ defined above using
 
 .. math::
   x^{k+1} = \beta (f(x^k) - (S_k - Y_k) \gamma^k) + (1-\beta) (x^k - S_k \gamma^k)
+
+The default is :math:`\beta = 0.5`, chosen together with the regularization
+(see :ref:`aa_defaults`): the new point is half way between the combination
+of the map's outputs and the combination of its inputs. A value other than
+:code:`1` costs one more vector of the AA dimension and one more product with
+:math:`S_k` per step.
+
+.. _aa_defaults:
+
+Choosing the defaults, and changing them
+""""""""""""""""""""""""""""""""""""""""
+
+Since SCS 3.4.0 the defaults of :code:`acceleration_regularization` and
+:code:`acceleration_relaxation` are :code:`1` and :code:`0.5` (before:
+:code:`1e-8` and :code:`1.0`). The other AA settings are unchanged: type-I,
+:code:`acceleration_lookback` 10 and :code:`acceleration_interval` 5.
+
+Together the two make AA take shorter steps that the safeguard accepts more
+often. They were chosen on 1,296 benchmark units (a problem at :code:`eps`
+:code:`1e-4` or :code:`1e-6`): LPs and QPs from Maros-Meszaros, Netlib, MIPLIB
+relaxations and others with QDLDL and with CPU CG, SDPLIB and Mittelmann SDPs,
+smaller sets, and GPU CG, every status checked independently at 10 times
+:code:`eps`. Each setting ran back to back with the previous defaults. "Net"
+is the verified solves gained (a unit whose outcome differs at the default
+start counts the share of 9 starts it solves), with a 95% interval, and "W"
+is the penalized shifted geometric mean of the wall time against the previous
+defaults (below 1 is faster):
+
+.. list-table::
+   :header-rows: 1
+
+   * - regularization
+     - relaxation
+     - net [95%]
+     - W [95%]
+   * - 1e-8
+     - 1.0
+     - (previous defaults)
+     - 1
+   * - 1
+     - 1.0
+     - +3.20 [+0.59, +5.40]
+     - 1.026 [0.973, 1.088]
+   * - 1
+     - 0.5
+     - +7.69 [+5.03, +9.47]
+     - 0.976 [0.939, 1.016]
+
+A second run of the new defaults gave +8.27 [+5.28, +10.35] and W 0.975
+[0.935, 1.017]. Regularization 1 was the best of 1e-2, 1e-1, 1, 10 and 100
+(relaxation 1.0), and relaxation 0.5 the best of 0.25, 0.5, 1.0 and 1.5
+(regularization 1). On the HUESTIS check (see `Safeguarding`_) the new
+defaults fail 0 of 82 runs with QDLDL and 0 of 82 with CPU CG, and the median
+run with QDLDL takes 4,800 iterations against 9,400. In single precision they
+solve as many of the small problems tested as the previous defaults.
+
+They were then checked on 1,291 further units of the same sets, problems
+not used to choose them: +1.56 [-0.38, +3.44] verified solves and W 0.9815
+[0.9331, 1.0256]. The solves are within run-to-run noise and the wall-time
+interval includes 1: on new problems the new defaults solve about as many
+problems as the previous ones in about the same time.
+
+The tradeoff: most of the gain is where the iteration budget is tight (CPU CG
+on the QPs and LPs, the GPU problems). On the other sets the solves are level
+and some are slower, the smallest problems by about 6% in wall time. AA's own
+time per iteration is higher, since the safeguard tests more steps and the
+relaxation adds a product per step (W above includes it).
+
+To change them:
+
+* To go back to the behaviour before SCS 3.4.0, set
+  :code:`acceleration_regularization` to :code:`1e-8` and
+  :code:`acceleration_relaxation` to :code:`1.0`.
+* With type-II AA (:code:`acceleration_type_1` set to :code:`0`), set
+  :code:`acceleration_regularization` to a small value such as :code:`1e-12`
+  (see `In SCS`_).
+* To see what AA did in a solve, read :code:`aa_stats` in the returned
+  :ref:`info` (accepted steps, rejections by cause, and the regularization and
+  weight norm of the last AA solve). The regularization is applied as
+  :math:`\epsilon` above: :code:`last_regularization` is :math:`\epsilon`,
+  not the setting.
 
 
 Anderson acceleration API

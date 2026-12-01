@@ -422,16 +422,91 @@ static inline void *scs_calloc(size_t count, size_t size) {
 #define BOX_T_RY_FACTOR (ZERO_CONE_RY_FACTOR)
 
 /* --- Anderson Acceleration (AA) parameters --- */
-/* Default AA type: 1 = type-I (better empirical performance, default),
- * 0 = type-II (more numerically stable but typically slower). */
+/* Default AA type: 1 = type-I (the default), 0 = type-II. The defaults of
+ * the AA regularization and relaxation below were chosen for type-I. */
 #define ACCELERATION_TYPE_1 (1)
-/* Default Tikhonov regularization for the AA least-squares solve. Tuned
- * for type-I; type-II tolerates much smaller (e.g. 1e-12). Users picking
- * type-II will typically lower this. */
-#define AA_REGULARIZATION (1e-8)
-#define AA_RELAXATION (1.0)
-/* Reject AA steps when the output norm exceeds this multiple of the input
- * norm. 1.0 means the AA step must not increase the iterate norm. */
+/* AA_REGULARIZATION and AA_RELAXATION: the defaults of
+ * acceleration_regularization (1) and acceleration_relaxation (0.5), chosen
+ * for type-I AA, the default type. The same in single and double precision
+ * (both are exact in either).
+ *
+ * What they do. The regularization r shifts the AA least-squares system,
+ * type-I (S'Y + r I) gamma = S'g (aa.c, solve). A positive value is
+ * relative: r = value * ||S||_F ||Y||_F (compute_regularization). At 1 the
+ * shift equals ||S||_F ||Y||_F, an upper bound on ||S'Y||, so it shrinks
+ * the weights gamma of every step, and most where S'Y is nearly singular,
+ * where the weights blow up. The relaxation beta mixes the AA combinations
+ * of the map's outputs and of its inputs: the new point is
+ * beta (f - D gamma) + (1 - beta) (x - S gamma) (aa.c, relax). At 0.5 it
+ * is half way between them. Together they make AA take shorter steps that
+ * the safeguard accepts more often: over the 1,207 CPU runs of the second
+ * round below at the default start, the share of tested steps accepted went
+ * from 0.24 to 0.41, and the median weight norm of the last AA solve of a
+ * solved run from 3.7 to 0.022.
+ *
+ * Data (AA knobs study, 2026-11-27 to 2026-11-30): 1,296 units (a problem
+ * at eps 1e-4 or 1e-6) of SCS's benchmark sets: LPs and QPs (Maros-Meszaros,
+ * Netlib, MIPLIB relaxations and others) in the box-cone form with QDLDL
+ * and with CPU CG, SDPLIB and Mittelmann SDPs, smaller sets, and GPU CG,
+ * each status checked independently at 10 x eps. Every point ran back to
+ * back with the previous defaults (1e-8 and 1.0). net: verified solves
+ * gained, a unit whose outcome differs at the default start counting the
+ * share of 9 starts solved, with a 95% interval; W: penalized shifted
+ * geometric mean of the wall time against the previous defaults (below 1
+ * is faster). One round, against the same runs of the previous defaults:
+ *
+ *   regularization  relaxation  net [95%]               W [95%]
+ *        1e-8          1.0      (previous defaults)     1
+ *        1             1.0      +3.20 [+0.59, +5.40]    1.026 [0.973, 1.088]
+ *        1             0.5      +7.69 [+5.03, +9.47]    0.976 [0.939, 1.016]
+ *
+ * A second round ran 1 and 0.5 again: +8.27 [+5.28, +10.35], W 0.975
+ * [0.935, 1.017].
+ * - Regularization (relaxation 1.0; an earlier round on 1,261 of the units,
+ *   the 35 slowest left out, run on an ARM machine, so its figures are not
+ *   comparable with the table): 1 was the best of 1e-2, 1e-1, 1, 10 and
+ *   100; 10 was worse than 1 beyond noise, back to back -5.40 [-9.43,
+ *   -0.30].
+ * - Relaxation (regularization 1): 0.5 was the best of 0.25, 0.5, 1.0 and
+ *   1.5. Back to back against 1.0 it gains +11.96 [+6.84, +14.16] with W
+ *   0.953 [0.908, 0.989]; 0.25 loses -4.36 [-7.53, -0.16] against 0.5.
+ * - Lookback 5 at these values lost -7.80 [-11.65, -2.46] against lookback
+ *   10, so acceleration_lookback stays 10.
+ * - HUESTIS (Maros-Meszaros; eps 1e-4 and 1e-6, 41 starts each, 22,600
+ *   iterations), the check the vetted-iterate order in scs_solve was made
+ *   for: 0 of 82 runs fail with QDLDL and 0 of 82 with CPU CG (the previous
+ *   defaults: 0 and 5 on the same x86 machines). With QDLDL the median
+ *   solve takes 4,800 iterations against 9,400.
+ * - Single precision (177 small units and HUESTIS, eps 1e-4): 159
+ *   verified, as with the previous defaults.
+ * - Held-out check (1,291 scored units of the same sets that none of the
+ *   above used, x86 CPU and GPU CG): +1.56 [-0.38, +3.44] verified solves,
+ *   W 0.9815 [0.9331, 1.0256]; CPU +0.44 (W 0.983), GPU +1.11 [+0.45,
+ *   +1.53] (W 0.965). The solves are within run-to-run noise and the wall
+ *   interval includes 1: on problems not used to choose them, the new
+ *   defaults solve about as many problems in about the same time. The SDPs
+ *   lost -0.89 [-1.45, -0.07] (W 0.899), mostly one problem.
+ *
+ * Tradeoff (second round). Most of the gain is where iteration budgets are
+ * tight: CPU CG on the box-cone problems +4.6 (W 0.950) and the GPU units
+ * +3.0 (W 0.893). Elsewhere the solves are level and some sets are slower:
+ * the smallest problems W 1.057 and the box-cone problems with QDLDL W
+ * 1.013. AA itself costs more per iteration, 29.5 ms per 1,000
+ * iterations against 18.5 over those 1,207 runs: the safeguard tests more
+ * steps, and a relaxation other than 1 adds one product with S per step and
+ * one vector of the AA dimension to AA's memory.
+ *
+ * Type-II. These values were not measured with type-II AA. With SCS's
+ * safeguard, type-II at regularization 1e-12 and 1e-10 (relaxation 1.0)
+ * passed the HUESTIS check above, and 1e-8 and 1e-6 failed it, so a user
+ * who selects type-II should also set the regularization, for example to
+ * 1e-12 (docs/src/algorithm/acceleration.rst). */
+#define AA_REGULARIZATION (1.)
+#define AA_RELAXATION (0.5)
+/* Reject an AA step when the fixed-point residual at the AA point,
+ * ||x_AA - F(x_AA)||, exceeds this multiple of the residual of the last
+ * plain step, ||x - F(x)|| (aa.c, aa_safeguard). It compares residuals, not
+ * iterate norms. 1.0 means the AA step must not increase the residual. */
 #define AA_SAFEGUARD_FACTOR (1.)
 /* Reject AA steps whose weight vector exceeds this norm (prevents
  * numerically unstable extrapolation). */

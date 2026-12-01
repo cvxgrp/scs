@@ -30,8 +30,8 @@ This module provides the :code:`SCS` class which is initialized using:
                   acceleration_lookback=10,
                   acceleration_interval=5,
                   acceleration_type_1=1,
-                  acceleration_regularization=1e-8,
-                  acceleration_relaxation=1.0,
+                  acceleration_regularization=1.0,
+                  acceleration_relaxation=0.5,
                   time_limit_secs=0,
                   write_data_filename=None,
                   log_csv_filename=None)

@@ -143,9 +143,96 @@ static const char *test_no_acceleration(void) {
 }
 
 /*
+ * The AA defaults, on and off. scs_set_default_settings gives
+ * acceleration_regularization 1 and acceleration_relaxation 0.5
+ * (AA_REGULARIZATION and AA_RELAXATION in glbopts.h), the same values in
+ * single and double precision. With them (on), and with the previous
+ * defaults 1e-8 and 1.0 (off), a random LP large enough for AA to make many
+ * steps solves correctly, with AA steps accepted (with LAPACK; without it
+ * there is no AA). Off covers the relaxation-1 path of aa.c (no x_work, no
+ * relax()) that the defaults no longer take. On macOS arm64 with QDLDL: on
+ * 875 iterations, 47 AA steps accepted; off 376 and 9 (single precision:
+ * 650 and 25; 275 and 7). That the new defaults take more iterations on this
+ * small LP is in line with their tradeoff (glbopts.h); only the solve and the
+ * accepted steps are asserted. A third solve runs type-II with the default
+ * regularization and relaxation, which were not chosen for it (the docs tell
+ * type-II users to lower the regularization): only that it solves correctly
+ * is asserted (QDLDL: 450 iterations, 37 AA steps accepted; single
+ * precision 375 and 34).
+ */
+static const char *test_aa_defaults(void) {
+  ScsSettings dflt;
+  scs_int j;
+  scs_set_default_settings(&dflt);
+  mu_assert("test_aa_defaults: acceleration_regularization default is not 1",
+            dflt.acceleration_regularization == 1.);
+  mu_assert("test_aa_defaults: acceleration_relaxation default is not 0.5",
+            dflt.acceleration_relaxation == 0.5);
+  mu_assert("test_aa_defaults: AA type default is not type-I",
+            dflt.acceleration_type_1 == 1);
+  for (j = 0; j < 3; ++j) {
+    ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+    ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+    ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsSolution *opt_sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsInfo info = {0};
+    scs_int exitflag, n = 100, m = 300, col_nnz = 6;
+    const char *fail;
+
+    k->z = 30;
+    k->l = m - k->z;
+    d->m = m;
+    d->n = n;
+    gen_random_prob_data(n * col_nnz, col_nnz, d, k, opt_sol, 4321);
+    scs_set_default_settings(stgs);
+    stgs->eps_abs = 1e-6;
+    stgs->eps_rel = 1e-6;
+    stgs->verbose = 0;
+    if (j == 1) {
+      /* off: the defaults before SCS 3.4.0 */
+      stgs->acceleration_regularization = 1e-8;
+      stgs->acceleration_relaxation = 1.0;
+    } else if (j == 2) {
+      /* type-II with the default regularization and relaxation */
+      stgs->acceleration_type_1 = 0;
+    }
+
+    exitflag = scs(d, k, stgs, sol, &info);
+    scs_printf("test_aa_defaults: %s: %s, %li iterations, %li AA steps "
+               "accepted, %li rejected by the safeguard, last "
+               "regularization %.2e\n",
+               j == 0 ? "on" : (j == 1 ? "off" : "type-II at the defaults"),
+               info.status, (long)info.iter, (long)info.aa_stats.n_accept,
+               (long)info.aa_stats.n_safeguard_reject,
+               info.aa_stats.last_regularization);
+
+    fail = exitflag == SCS_SOLVED
+               ? verify_solution_correct(d, k, stgs, &info, sol, exitflag)
+               : "test_aa_defaults: expected SCS_SOLVED";
+#ifdef USE_LAPACK
+    if (!fail && j < 2 && info.aa_stats.n_accept <= 0) {
+      fail = "test_aa_defaults: no AA step accepted";
+    }
+#endif
+
+    SCS(free_data)(d);
+    SCS(free_cone)(k);
+    SCS(free_sol)(sol);
+    SCS(free_sol)(opt_sol);
+    scs_free(stgs);
+    if (fail) {
+      return fail;
+    }
+  }
+  return 0;
+}
+
+/*
  * Test Type-II Anderson acceleration via the explicit acceleration_type_1=0
- * setting. Lower the regularization to type-II's preferred regime since the
- * default is tuned for type-I. Verify convergence on a simple LP.
+ * setting, with the regularization the documentation gives for type-II
+ * (1e-12; the default, 1, was chosen for type-I). Verify convergence on a
+ * simple LP.
  */
 static const char *test_type2_acceleration(void) {
   ScsCone *k;
@@ -198,8 +285,8 @@ static const char *test_negative_lookback_rejected(void) {
 }
 
 /*
- * Test that non-default acceleration_relaxation values still solve.
- * Sweeps three points in [0, 2]: 0.5 (under-relaxed), 1.0 (vanilla), and 1.7
+ * Test that acceleration_relaxation values across [0, 2] solve. Sweeps three
+ * points: 0.5 (under-relaxed, the default), 1.0 (vanilla), and 1.7
  * (over-relaxed). All three should converge on the simple LP.
  */
 static const char *test_aa_relaxation_sweep(void) {
@@ -232,9 +319,9 @@ static const char *test_aa_relaxation_sweep(void) {
 
 /*
  * Test that non-default acceleration_regularization values still solve.
- * Includes 0 (regularization disabled — valid per aa.h) and a value much
- * larger than the default (should still produce a stable solve since AA
- * just shrinks toward the un-accelerated update).
+ * Includes 0 (regularization disabled — valid per aa.h), 1e-12 (the value
+ * the documentation gives for type-II) and 1e-4, all below the default 1
+ * (a larger value only shrinks AA further toward the un-accelerated update).
  */
 static const char *test_aa_regularization_sweep(void) {
   scs_float regs[] = {0.0, 1e-12, 1e-4};
