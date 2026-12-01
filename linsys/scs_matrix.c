@@ -31,10 +31,10 @@ scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
   }
   A->n = src->n;
   A->m = src->m;
-  /* A values, size: NNZ A */
-  A->x = (scs_float *)scs_calloc(Anz, sizeof(scs_float));
+  /* A values, size: NNZ A (at least 1 so calloc(0) returning NULL never fails) */
+  A->x = (scs_float *)scs_calloc(MAX(Anz, 1), sizeof(scs_float));
   /* A row index, size: NNZ A */
-  A->i = (scs_int *)scs_calloc(Anz, sizeof(scs_int));
+  A->i = (scs_int *)scs_calloc(MAX(Anz, 1), sizeof(scs_int));
   /* A column pointer, size: n+1 */
   A->p = (scs_int *)scs_calloc(src->n + 1, sizeof(scs_int));
   if (!A->x || !A->i || !A->p) {
@@ -44,8 +44,10 @@ scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
     scs_free(A);
     return 0;
   }
-  memcpy(A->x, src->x, sizeof(scs_float) * Anz);
-  memcpy(A->i, src->i, sizeof(scs_int) * Anz);
+  if (Anz > 0) {
+    memcpy(A->x, src->x, sizeof(scs_float) * Anz);
+    memcpy(A->i, src->i, sizeof(scs_int) * Anz);
+  }
   memcpy(A->p, src->p, sizeof(scs_int) * (src->n + 1));
   *dstp = A;
   return 1;

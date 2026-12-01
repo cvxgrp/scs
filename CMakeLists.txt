@@ -270,6 +270,7 @@ message(STATUS "CMAKE_C_FLAGS = ${CMAKE_C_FLAGS}")
 set(SCS_BUILD_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/include")
 set(SCS_GENERATED_TYPES_HDR "${SCS_BUILD_INCLUDE_DIR}/scs_types.h")
 file(MAKE_DIRECTORY "${SCS_BUILD_INCLUDE_DIR}")
+set(SPECTRAL_TIMING_FLAG ${USE_SPECTRAL_TIMING_FLAG})
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/scs_types.h.in
                ${SCS_GENERATED_TYPES_HDR} NEWLINE_STYLE LF)
 
@@ -503,6 +504,7 @@ if(USE_LAPACK)
   set_property(GLOBAL APPEND PROPERTY SCS_TARGETS ${${PROJECT_NAME}_DENSE})
 endif()
 
+set(SCS_MKL_USES_CONFIG FALSE)
 # MKL Pardiso library (optional, requires MKLROOT environment variable).
 if(DEFINED ENV{MKLROOT})
 
@@ -714,6 +716,12 @@ if(APPLE AND USE_APPLE_ACCELERATE)
     message(
       FATAL_ERROR
         "Apple Accelerate requires 32-bit integers. Set DLONG=OFF or do not use -DDLONG=ON"
+    )
+  endif()
+  if(BLAS64)
+    message(
+      FATAL_ERROR
+        "Apple Accelerate requires 32-bit BLAS integers. Set BLAS64=OFF or do not use -DBLAS64=ON"
     )
   endif()
 

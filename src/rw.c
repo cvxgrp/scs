@@ -414,11 +414,14 @@ static ScsMatrix *read_amatrix(FILE *fin, size_t file_int_sz) {
     scs_printf("Error: negative matrix nonzero count in data file\n");
     return free_matrix_null(A);
   }
-  A->x = (scs_float *)scs_calloc(Anz, sizeof(scs_float));
-  A->i = (scs_int *)scs_calloc(Anz, sizeof(scs_int));
-  if (!A->x || !A->i ||
-      checked_fread(A->x, sizeof(scs_float), Anz, fin) < 0 ||
-      read_int(A->i, file_int_sz, Anz, fin) < 0) {
+  A->x = (scs_float *)scs_calloc(MAX(Anz, 1), sizeof(scs_float));
+  A->i = (scs_int *)scs_calloc(MAX(Anz, 1), sizeof(scs_int));
+  if (!A->x || !A->i) {
+    return free_matrix_null(A);
+  }
+  if (Anz > 0 &&
+      (checked_fread(A->x, sizeof(scs_float), (size_t)Anz, fin) < 0 ||
+       read_int(A->i, file_int_sz, (size_t)Anz, fin) < 0)) {
     return free_matrix_null(A);
   }
   return A;
@@ -821,7 +824,7 @@ void SCS(log_data_to_csv)(const ScsCone *k, const ScsWork *w, scs_int iter,
                   "accepted_accel_steps,"
                   "rejected_accel_steps,"
                   "time,"
-#ifdef USE_LAPACK
+#ifdef USE_SPECTRAL_CONES
                   "spectral_Newton_iter,"
                   "plain_Newton_success,"
                   "res_dual_spectral,"
