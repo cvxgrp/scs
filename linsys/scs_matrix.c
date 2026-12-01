@@ -46,38 +46,62 @@ static void sift_down_col(scs_int *idx, scs_float *val, scs_int root,
   }
 }
 
-/* Put each column of A into ascending row-index order in place; O(nnz) no-op
- * when already sorted. */
-static void sort_csc_columns(ScsMatrix *A) {
-  scs_int j;
+/* Sort one column's (row index, value) pairs into ascending row order, in
+ * place, by heapsort: no scratch memory and O(len log len) however the column
+ * is ordered. Heapsort is not stable, so entries that share a row come out in
+ * an order fixed by the input but not the input order. */
+static void sort_col(scs_int *idx, scs_float *val, scs_int len) {
+  scs_int k;
+  for (k = len / 2 - 1; k >= 0; --k) {
+    sift_down_col(idx, val, k, len);
+  }
+  for (k = len - 1; k > 0; --k) {
+    scs_int ti = idx[0];
+    scs_float tv = val[0];
+    idx[0] = idx[k];
+    val[0] = val[k];
+    idx[k] = ti;
+    val[k] = tv;
+    sift_down_col(idx, val, 0, k);
+  }
+}
+
+/* Put SCS's copy of a CSC matrix in canonical form, in place: each column in
+ * ascending row order, and entries that share a row in a column summed into
+ * one, which is what a repeated entry means in CSC (SciPy treats it the same
+ * way). The arrays are compacted and A->p updated; the tail of A->i and A->x
+ * beyond the new nnz is left unused. A column whose rows already strictly
+ * increase is not changed, so canonical input gives exactly the copy it gave
+ * before, at the cost of one O(nnz) scan. Every later step (KKT assembly,
+ * factorization, the CG and dense backends, equilibration) then sees one
+ * entry per position, so all backends solve the same problem. Deterministic:
+ * the result depends on the input arrays only. */
+static void canonicalize_csc(ScsMatrix *A) {
+  scs_int j, k, start = 0, nz = 0;
   for (j = 0; j < A->n; ++j) {
-    scs_int start = A->p[j];
-    scs_int end = A->p[j + 1];
-    scs_int len = end - start;
-    scs_int k, unsorted = 0;
+    scs_int end = A->p[j + 1]; /* read before A->p[j + 1] is overwritten */
+    scs_int col_start = nz;
     for (k = start + 1; k < end; ++k) {
       if (A->i[k] < A->i[k - 1]) {
-        unsorted = 1;
+        sort_col(A->i + start, A->x + start, end - start);
         break;
       }
     }
-    if (unsorted) {
-      scs_int *idx = A->i + start;
-      scs_float *val = A->x + start;
-      for (k = len / 2 - 1; k >= 0; --k) {
-        sift_down_col(idx, val, k, len);
-      }
-      for (k = len - 1; k > 0; --k) {
-        scs_int ti = idx[0];
-        scs_float tv = val[0];
-        idx[0] = idx[k];
-        val[0] = val[k];
-        idx[k] = ti;
-        val[k] = tv;
-        sift_down_col(idx, val, 0, k);
+    for (k = start; k < end; ++k) {
+      if (nz > col_start && A->i[nz - 1] == A->i[k]) {
+        A->x[nz - 1] += A->x[k]; /* repeated row: sum into the kept entry */
+      } else {
+        if (nz != k) {
+          A->i[nz] = A->i[k];
+          A->x[nz] = A->x[k];
+        }
+        ++nz;
       }
     }
+    A->p[j] = col_start;
+    start = end;
   }
+  A->p[A->n] = nz;
 }
 
 scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
@@ -112,7 +136,7 @@ scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
     memcpy(A->i, src->i, sizeof(scs_int) * Anz);
   }
   memcpy(A->p, src->p, sizeof(scs_int) * (src->n + 1));
-  sort_csc_columns(A);
+  canonicalize_csc(A);
   *dstp = A;
   return 1;
 }
@@ -128,10 +152,12 @@ void SCS(free_scs_matrix)(ScsMatrix *A) {
 
 /* ======================== Validation ======================== */
 
+/* Checks one CSC matrix. Row indices within a column may be in any order and
+ * may repeat (SCS's copy sorts them and sums repeats, see canonicalize_csc),
+ * so there is no bound on nnz: with repeats it can exceed m * n. */
 static scs_int validate_csc_matrix(const ScsMatrix *M, const char *name,
                                    scs_int upper_tri) {
-  scs_int i, j, nz;
-  scs_int *seen = SCS_NULL;
+  scs_int i, j;
   if (!M->x || !M->i || !M->p) {
     scs_printf("%s data incompletely specified\n", name);
     return -1;
@@ -148,64 +174,24 @@ static scs_int validate_csc_matrix(const ScsMatrix *M, const char *name,
       return -1;
     }
   }
-  nz = M->p[M->n];
-  if (((scs_float)nz / M->m > M->n) || (nz < 0)) {
-    scs_printf("%snz (nonzeros in %s) = %li, outside of valid range\n", name,
-               name, (long)nz);
-    return -1;
-  }
   for (j = 0; j < M->n; ++j) {
-    scs_int prev_row = -1;
-    scs_int unsorted = 0;
     for (i = M->p[j]; i < M->p[j + 1]; ++i) {
       scs_int row = M->i[i];
       if (row < 0 || row >= M->m) {
         scs_printf("%s row index %li outside valid range [0, %li]\n", name,
                    (long)row, (long)M->m - 1);
-        scs_free(seen);
         return -1;
       }
       if (upper_tri && row > j) {
         scs_printf("%s is not upper triangular\n", name);
-        scs_free(seen);
         return -1;
       }
       if (!isfinite(M->x[i])) {
         scs_printf("%s contains a non-finite entry\n", name);
-        scs_free(seen);
         return -1;
-      }
-      if (row == prev_row) {
-        scs_printf("%s contains duplicate row index %li in col %li\n", name,
-                   (long)row, (long)j);
-        scs_free(seen);
-        return -1;
-      }
-      if (row < prev_row) {
-        unsorted = 1;
-      }
-      prev_row = row;
-    }
-    if (unsorted) {
-      if (!seen) {
-        seen = (scs_int *)scs_calloc(M->m, sizeof(scs_int));
-        if (!seen) {
-          return -1;
-        }
-      }
-      for (i = M->p[j]; i < M->p[j + 1]; ++i) {
-        scs_int row = M->i[i];
-        if (seen[row] == j + 1) {
-          scs_printf("%s contains duplicate row index %li in col %li\n", name,
-                     (long)row, (long)j);
-          scs_free(seen);
-          return -1;
-        }
-        seen[row] = j + 1;
       }
     }
   }
-  scs_free(seen);
   return 0;
 }
 
@@ -254,7 +240,7 @@ void SCS(accum_by_atrans)(const ScsMatrix *A, const scs_float *x,
   scs_int *Ai = A->i;
   scs_float *Ax = A->x;
 #ifdef _OPENMP
-#pragma omp parallel for private(p, c1, c2, yj) if (A->p[n] >= 10000)
+#pragma omp parallel for private(p, c1, c2, yj)
 #endif
   for (j = 0; j < n; j++) {
     yj = y[j];

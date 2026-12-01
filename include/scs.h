@@ -42,7 +42,10 @@ typedef struct SCS_WORK ScsWork;
 #define SCS_SOLVED_INACCURATE (2)
 
 /** This defines the data matrices which should be supplied in compressed
- *  sparse column format with zero based indexing.
+ *  sparse column format with zero based indexing. Row indices within a
+ *  column need not be sorted, and a row may appear more than once in a
+ *  column: SCS sorts each column of its own copy and sums repeated entries.
+ *  The matrices passed in are not modified.
  */
 typedef struct {
   /** Matrix values, size: number of non-zeros. */
