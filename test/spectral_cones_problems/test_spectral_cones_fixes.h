@@ -1,6 +1,7 @@
 #include "cones.h"
 #include "glbopts.h"
 #include "linalg.h"
+#include "linsys.h"
 #include "minunit.h"
 #include "problem_utils.h"
 #include "scs.h"
@@ -186,6 +187,83 @@ static const char *test_sum_largest_large_scale(void) {
     scs_free(cone);
     scs_free(stgs);
   }
+
+#ifndef SFLOAT
+  /* Mixed-sign active eigenvalues that cancel in S:
+   * M = 5.25e11, X = diag(M + 1, -M, -2M), k = 2 => S = 1 while active_scale ~ 1e12. */
+  {
+    scs_float M = 5.25e11;
+    scs_float t = 0.0;
+    scs_float x[3];
+    x[0] = M + 1.0;
+    x[1] = -M;
+    x[2] = -2.0 * M;
+    status = SCS(proj_sum_largest_cone_sorted)(&t, x, 3, 2);
+    mu_assert("sum_largest_mixed_sign_k2: proj returned error", status == 0);
+    mu_assert("sum_largest_mixed_sign_k2: t mismatch",
+              ABS(t - 1.0 / 3.0) < 1e-3);
+    mu_assert("sum_largest_mixed_sign_k2: x[0] mismatch",
+              ABS((x[0] - M) - 2.0 / 3.0) < 1e-3);
+    mu_assert("sum_largest_mixed_sign_k2: x[1] mismatch",
+              ABS((x[1] + M) - (-1.0 / 3.0)) < 1e-3);
+    mu_assert("sum_largest_mixed_sign_k2: x[2] mismatch",
+              ABS(x[2] - (-2.0 * M)) < 1e-3);
+  }
+
+  if (strstr(scs_get_lin_sys_method(), "indirect") == SCS_NULL) {
+    scs_float M = 5.25e11;
+    ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+    ScsCone *cone = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+    ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsInfo info = {0};
+    scs_int sl_n[] = {3};
+    scs_int sl_k[] = {2};
+    scs_int Ap[] = {0, 1};
+    scs_int Ai[] = {0};
+    scs_float Ax[] = {-1.0};
+    scs_float b[7];
+    scs_float c[] = {0.03};
+    scs_int exitflag;
+
+    b[0] = 0.0;
+    b[1] = M + 1.0;
+    b[2] = 0.0;
+    b[3] = 0.0;
+    b[4] = -M;
+    b[5] = 0.0;
+    b[6] = -2.0 * M;
+
+    d->m = 7;
+    d->n = 1;
+    d->A = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+    d->A->m = 7;
+    d->A->n = 1;
+    d->A->p = Ap;
+    d->A->i = Ai;
+    d->A->x = Ax;
+    d->b = b;
+    d->c = c;
+    cone->sl_n = sl_n;
+    cone->sl_k = sl_k;
+    cone->sl_size = 1;
+
+    scs_set_default_settings(stgs);
+    stgs->verbose = 0;
+    stgs->normalize = 0;
+    exitflag = scs(d, cone, stgs, sol, &info);
+    mu_assert("sum_largest_mixed_sign_k2: solve did not return SCS_SOLVED",
+              exitflag == SCS_SOLVED);
+    mu_assert("sum_largest_mixed_sign_k2: wrong optimal t",
+              ABS(sol->x[0] - 1.0) < 1e-2);
+
+    SCS(free_sol)(sol);
+    scs_free(d->A);
+    scs_free(d);
+    scs_free(cone);
+    scs_free(stgs);
+  }
+#endif
 
   return 0;
 }

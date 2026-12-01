@@ -4,12 +4,13 @@
 #include "scs_blas.h"
 #include "scs_types.h"
 #include "util_spectral_cones.h"
+#include <float.h>
 #include <stdlib.h> /* qsort */
 
 #ifdef SFLOAT
-#define TOL_LARGEST_CONE 1e-6
+#define TOL_LARGEST_CONE FLT_EPSILON
 #else
-#define TOL_LARGEST_CONE 1e-12
+#define TOL_LARGEST_CONE DBL_EPSILON
 #endif
 
 /*
