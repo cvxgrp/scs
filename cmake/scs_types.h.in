@@ -18,10 +18,10 @@ typedef @SCS_FLOAT_TYPE@ scs_float;
 typedef @SCS_FLOAT_TYPE@ scs_complex_float[2]; /* [real, imaginary] */
 
 #ifndef USE_SPECTRAL_CONES
-#cmakedefine USE_SPECTRAL_CONES
+#cmakedefine USE_SPECTRAL_CONES 1
 #endif
 #ifndef SPECTRAL_TIMING_FLAG
-#cmakedefine SPECTRAL_TIMING_FLAG
+#cmakedefine SPECTRAL_TIMING_FLAG 1
 #endif
 
 #ifdef __cplusplus

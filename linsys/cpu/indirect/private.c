@@ -394,9 +394,9 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
   }
   p->At->m = A->n;
   p->At->n = A->m;
-  p->At->i = (scs_int *)scs_calloc((A->p[A->n]), sizeof(scs_int));
+  p->At->i = (scs_int *)scs_calloc(MAX(A->p[A->n], 1), sizeof(scs_int));
   p->At->p = (scs_int *)scs_calloc((A->m + 1), sizeof(scs_int));
-  p->At->x = (scs_float *)scs_calloc((A->p[A->n]), sizeof(scs_float));
+  p->At->x = (scs_float *)scs_calloc(MAX(A->p[A->n], 1), sizeof(scs_float));
   if (!p->At->i || !p->At->p || !p->At->x) {
     scs_free_lin_sys_work(p);
     return SCS_NULL;

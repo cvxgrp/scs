@@ -34,8 +34,8 @@ static scs_int ldl_prepare(ScsLinSysWork *p) {
     return nzmax;
   }
 
-  L->x = (scs_float *)scs_calloc(nzmax, sizeof(scs_float));
-  L->i = (scs_int *)scs_calloc(nzmax, sizeof(scs_int));
+  L->x = (scs_float *)scs_calloc(MAX(nzmax, 1), sizeof(scs_float));
+  L->i = (scs_int *)scs_calloc(MAX(nzmax, 1), sizeof(scs_int));
   p->Dinv = (scs_float *)scs_calloc(n, sizeof(scs_float));
   p->D = (scs_float *)scs_calloc(n, sizeof(scs_float));
   p->bwork = (QDLDL_bool *)scs_calloc(n, sizeof(QDLDL_bool));
