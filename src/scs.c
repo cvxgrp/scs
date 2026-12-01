@@ -1728,6 +1728,12 @@ static void reset_tracking(ScsWork *w) {
   w->refine_on_iters = 0;
   w->refine_safeguards = 0;
   w->refine_tol = -1.;
+#ifdef USE_SPECTRAL_CONES
+  if (w->cone_work) {
+    SPECTRAL_TIMING(w->cone_work->tot_time_mat_cone_proj = 0.;)
+    SPECTRAL_TIMING(w->cone_work->tot_time_vec_cone_proj = 0.;)
+  }
+#endif
 }
 
 static scs_int update_work(ScsWork *w, ScsSolution *sol) {

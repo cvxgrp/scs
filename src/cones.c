@@ -3542,8 +3542,6 @@ void SCS(reset_cone_cache)(ScsConeWork *c) {
   if (c->k && c->log_cone_warmstarts && c->k->dsize > 0) {
     memset(c->log_cone_warmstarts, 0, c->k->dsize * sizeof(bool));
   }
-  SPECTRAL_TIMING(c->tot_time_mat_cone_proj = 0.;)
-  SPECTRAL_TIMING(c->tot_time_vec_cone_proj = 0.;)
 #endif
 }
 

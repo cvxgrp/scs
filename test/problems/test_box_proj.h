@@ -277,14 +277,19 @@ static const char *test_box_normalize_and_reset_cache(void) {
   mu_assert("test_box_normalize_and_reset_cache: warm start did not move",
             cw->box_t_warm_start != 1.0);
 
+#ifdef SPECTRAL_TIMING_FLAG
+  cw->tot_time_mat_cone_proj = 1.5;
+  cw->tot_time_vec_cone_proj = 2.5;
+#endif
   SCS(reset_cone_cache)(cw);
   mu_assert("test_box_normalize_and_reset_cache: reset_cone_cache did not "
             "reset box_t_warm_start",
             cw->box_t_warm_start == 1.0);
 #ifdef SPECTRAL_TIMING_FLAG
-  mu_assert("test_box_normalize_and_reset_cache: spectral timing not reset",
-            cw->tot_time_mat_cone_proj == 0. &&
-                cw->tot_time_vec_cone_proj == 0.);
+  mu_assert("test_box_normalize_and_reset_cache: reset_cone_cache cleared "
+            "spectral timers mid-solve",
+            cw->tot_time_mat_cone_proj == 1.5 &&
+                cw->tot_time_vec_cone_proj == 2.5);
 #endif
 
   SCS(finish_cone)(cw);
