@@ -6,7 +6,11 @@
 #include "util_spectral_cones.h"
 #include <stdlib.h> /* qsort */
 
-#define TOL_LARGEST_CONE 1e-9
+#ifdef SFLOAT
+#define TOL_LARGEST_CONE 1e-6
+#else
+#define TOL_LARGEST_CONE 1e-12
+#endif
 
 /*
  * Spectral matrix cone projections, from "Projection onto Spectral Matrix
@@ -50,7 +54,7 @@ scs_int SCS(proj_sum_largest_cone_sorted)(scs_float *t, scs_float *x, scs_int n,
   scs_float a_u, a_t;
   scs_float ratio, s1, s3, s;
   scs_float val;
-  scs_float scale;
+  scs_float active_scale;
   scs_int i;
 
 #ifdef SPECTRAL_DEBUG
@@ -76,26 +80,11 @@ scs_int SCS(proj_sum_largest_cone_sorted)(scs_float *t, scs_float *x, scs_int n,
     return -1;
   }
 
-  /* Scale (t, x) by max abs magnitude to preserve precision on large/tiny inputs */
-  scale = MAX(ABS(*t), MAX(ABS(x[0]), ABS(x[n - 1])));
-  if (!isfinite(scale)) {
+  if (!isfinite(*t) || !isfinite(x[0]) || !isfinite(x[n - 1])) {
 #ifdef SPECTRAL_DEBUG
     scs_free(x0);
 #endif
     return -1;
-  }
-  if (scale == 0.0) {
-#ifdef SPECTRAL_DEBUG
-    scs_free(x0);
-#endif
-    return 0;
-  }
-  {
-    scs_float inv_scale = 1.0 / scale;
-    *t *= inv_scale;
-    for (i = 0; i < n; ++i) {
-      x[i] *= inv_scale;
-    }
   }
 
   nu = k;
@@ -103,8 +92,10 @@ scs_int SCS(proj_sum_largest_cone_sorted)(scs_float *t, scs_float *x, scs_int n,
   eta = 0.0;
   t0 = *t;
   S = x[0];
+  active_scale = ABS(*t) + ABS(x[0]);
   for (i = 1; i < k; ++i) {
     S += x[i];
+    active_scale += ABS(x[i]);
   }
 
   a_u = x[nu - 1];
@@ -113,7 +104,7 @@ scs_int SCS(proj_sum_largest_cone_sorted)(scs_float *t, scs_float *x, scs_int n,
   /* ---------------------------------
    *           main loop
    * --------------------------------- */
-  while (S > *t + TOL_LARGEST_CONE * MAX(1.0, ABS(S) + ABS(*t))) {
+  while (S > *t + TOL_LARGEST_CONE * MAX(active_scale, ABS(S) + ABS(*t))) {
     ratio = (nu == k) ? 1.0 : (scs_float)(nt) / (k - nu);
 
     /* ------------------------------------------------------
@@ -167,12 +158,6 @@ scs_int SCS(proj_sum_largest_cone_sorted)(scs_float *t, scs_float *x, scs_int n,
 
   for (i = nu; i < nu + nt; ++i) {
     x[i] = a_t;
-  }
-
-  /* unscale */
-  *t *= scale;
-  for (i = 0; i < n; ++i) {
-    x[i] *= scale;
   }
 
 #ifdef SPECTRAL_DEBUG

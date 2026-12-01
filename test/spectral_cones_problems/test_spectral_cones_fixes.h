@@ -108,6 +108,85 @@ static const char *test_sum_largest_large_scale(void) {
     scs_free(cone);
   }
 
+  /* Inactive large negative eigenvalue must not hide an active violation:
+   * project (t=0, X=diag(1, -1e10)) onto 2x2 sum-of-1-largest cone. */
+  {
+    ScsCone *cone = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    scs_int sl_n[] = {2};
+    scs_int sl_k[] = {1};
+    scs_int m = 4; /* 1 + 2*(2+1)/2 */
+    scs_float v[4] = {0.0, -1.0, 0.0, 1e10};
+    scs_float v_orig[4];
+    ScsConeWork *cw;
+
+    cone->sl_n = sl_n;
+    cone->sl_k = sl_k;
+    cone->sl_size = 1;
+    cw = SCS(init_cone)(cone, m);
+    mu_assert("sum_largest_inactive_neg: init_cone failed", cw != SCS_NULL);
+
+    memcpy(v_orig, v, sizeof(v));
+    status = SCS(proj_dual_cone)(v, cw, SCS_NULL, SCS_NULL);
+    mu_assert("sum_largest_inactive_neg: proj_dual_cone failed", status == 0);
+    /* P_K(0, diag(1, -1e10)) = v - v_orig = (0.5, diag(0.5, -1e10)) */
+    mu_assert("sum_largest_inactive_neg: t mismatch",
+              ABS((v[0] - v_orig[0]) - 0.5) < 1e-6);
+    mu_assert("sum_largest_inactive_neg: X[0,0] mismatch",
+              ABS((v[1] - v_orig[1]) - 0.5) < 1e-6);
+    mu_assert("sum_largest_inactive_neg: X[1,1] mismatch",
+              ABS((v[3] - v_orig[3]) - (-1e10)) < 1e-4);
+
+    SCS(finish_cone)(cw);
+    scs_free(cone);
+  }
+
+  /* Full solve with normalize=0: min 0.1 t s.t. t >= lambda_max(diag(1, -1e10)) */
+  {
+    ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+    ScsCone *cone = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+    ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsInfo info = {0};
+    scs_int sl_n[] = {2};
+    scs_int sl_k[] = {1};
+    /* A * t + s = b -> (-t, 0, 0, 0) + s = (0, 1, 0, -1e10) => s = (t, 1, 0, -1e10) */
+    scs_int Ap[] = {0, 1};
+    scs_int Ai[] = {0};
+    scs_float Ax[] = {-1.0};
+    scs_float b[] = {0.0, 1.0, 0.0, -1e10};
+    scs_float c[] = {0.1};
+    scs_int exitflag;
+
+    d->m = 4;
+    d->n = 1;
+    d->A = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+    d->A->m = 4;
+    d->A->n = 1;
+    d->A->p = Ap;
+    d->A->i = Ai;
+    d->A->x = Ax;
+    d->b = b;
+    d->c = c;
+    cone->sl_n = sl_n;
+    cone->sl_k = sl_k;
+    cone->sl_size = 1;
+
+    scs_set_default_settings(stgs);
+    stgs->verbose = 0;
+    stgs->normalize = 0;
+    exitflag = scs(d, cone, stgs, sol, &info);
+    mu_assert("sum_largest_inactive_neg: solve did not return SCS_SOLVED",
+              exitflag == SCS_SOLVED);
+    mu_assert("sum_largest_inactive_neg: wrong optimal t",
+              ABS(sol->x[0] - 1.0) < 5e-3);
+
+    SCS(free_sol)(sol);
+    scs_free(d->A);
+    scs_free(d);
+    scs_free(cone);
+    scs_free(stgs);
+  }
+
   return 0;
 }
 
@@ -260,6 +339,57 @@ static const char *test_log_cone_ipm_neg_zero(void) {
   }
 
   scs_free(workspace);
+
+  /* Regression for log_cone_IPM scale selection with z=(-10, -1000, 0, 0, 10)
+   * on a 2x2 log-det cone QP: P=I, A=-I, b=0, c=-z. */
+  {
+    ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+    ScsCone *cone = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+    ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsInfo info = {0};
+    scs_int d_arr[] = {2};
+    scs_int Ap[] = {0, 1, 2, 3, 4, 5};
+    scs_int Ai[] = {0, 1, 2, 3, 4};
+    scs_float Ax[] = {-1.0, -1.0, -1.0, -1.0, -1.0};
+    scs_int Pp[] = {0, 1, 2, 3, 4, 5};
+    scs_int Pi[] = {0, 1, 2, 3, 4};
+    scs_float Px[] = {1.0, 1.0, 1.0, 1.0, 1.0};
+    scs_float b[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+    scs_float c[5] = {10.0, 1000.0, 0.0, 0.0, -10.0};
+    scs_int exitflag;
+
+    d->m = 5;
+    d->n = 5;
+    d->A = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+    d->A->m = 5;
+    d->A->n = 5;
+    d->A->p = Ap;
+    d->A->i = Ai;
+    d->A->x = Ax;
+    d->P = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+    d->P->m = 5;
+    d->P->n = 5;
+    d->P->p = Pp;
+    d->P->i = Pi;
+    d->P->x = Px;
+    d->b = b;
+    d->c = c;
+    cone->d = d_arr;
+    cone->dsize = 1;
+
+    scs_set_default_settings(stgs);
+    stgs->verbose = 0;
+    exitflag = scs(d, cone, stgs, sol, &info);
+    mu_assert("log_cone_ipm_qp: expected SCS_SOLVED", exitflag == SCS_SOLVED);
+
+    SCS(free_sol)(sol);
+    scs_free(d->A);
+    scs_free(d->P);
+    scs_free(d);
+    scs_free(cone);
+    scs_free(stgs);
+  }
   return 0;
 }
 

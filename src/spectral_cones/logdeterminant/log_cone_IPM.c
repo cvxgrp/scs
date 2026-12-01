@@ -391,10 +391,13 @@ scs_int SCS(log_cone_IPM)(scs_float t0, scs_float v0, scs_float *x0,
   scs_float pres0, dres0;
   scs_float phi0, dphi0, step_size0;
 
-  scale1 = MAX(ABS(t0), scale1);
-  scale1 = MAX(ABS(v0), scale1);
-  if (!isfinite(scale1)) {
+  if (!isfinite(t0) || !isfinite(v0) || !isfinite(scale1)) {
     return -1;
+  }
+  scale1 = MAX(t0, scale1);
+  scale1 = MAX(v0, scale1);
+  if (scale1 <= 0.0) {
+    scale1 = MAX(ABS(t0), ABS(v0));
   }
   if (scale1 > 0.0) {
     scs_float inv_scale = 1.0 / scale1;
