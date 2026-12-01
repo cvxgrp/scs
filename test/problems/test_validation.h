@@ -278,6 +278,114 @@ static const char *test_validation(void) {
   mu_assert("validation: A NaN entry should fail", exitflag == SCS_FAILED);
   VALIDATION_CLEANUP();
 
+  /* A has unsorted row indices in a column */
+  {
+    scs_int Ap_unsorted[] = {0, 2};
+    scs_int Ai_unsorted[] = {2, 0};
+    scs_float Ax_unsorted[] = {1.0, 1.0};
+    VALIDATION_SETUP();
+    scs_free(d->A->p);
+    scs_free(d->A->i);
+    scs_free(d->A->x);
+    d->A->p = Ap_unsorted;
+    d->A->i = Ai_unsorted;
+    d->A->x = Ax_unsorted;
+    exitflag = scs(d, k, stgs, sol, &info);
+    mu_assert("validation: A unsorted row indices should fail",
+              exitflag == SCS_FAILED);
+    d->A->p = SCS_NULL;
+    d->A->i = SCS_NULL;
+    d->A->x = SCS_NULL;
+    VALIDATION_CLEANUP();
+  }
+
+  /* A has duplicate row indices in a column */
+  {
+    scs_int Ap_dup[] = {0, 2};
+    scs_int Ai_dup[] = {1, 1};
+    scs_float Ax_dup[] = {1.0, 2.0};
+    VALIDATION_SETUP();
+    scs_free(d->A->p);
+    scs_free(d->A->i);
+    scs_free(d->A->x);
+    d->A->p = Ap_dup;
+    d->A->i = Ai_dup;
+    d->A->x = Ax_dup;
+    exitflag = scs(d, k, stgs, sol, &info);
+    mu_assert("validation: A duplicate row indices should fail",
+              exitflag == SCS_FAILED);
+    d->A->p = SCS_NULL;
+    d->A->i = SCS_NULL;
+    d->A->x = SCS_NULL;
+    VALIDATION_CLEANUP();
+  }
+
+  /* P has unsorted row indices in a column */
+  {
+    scs_int Ap_2[] = {0, 1, 2};
+    scs_int Ai_2[] = {0, 1};
+    scs_float Ax_2[] = {1.0, 1.0};
+    scs_float c_2[] = {1.0, 1.0};
+    scs_int Pp_unsorted[] = {0, 1, 3};
+    scs_int Pi_unsorted[] = {0, 1, 0};
+    scs_float Px_unsorted[] = {1.0, 2.0, 0.5};
+    ScsMatrix P_bad = {Px_unsorted, Pi_unsorted, Pp_unsorted, 2, 2};
+    VALIDATION_SETUP();
+    d->n = 2;
+    scs_free(d->c);
+    d->c = c_2;
+    scs_free(d->A->p);
+    scs_free(d->A->i);
+    scs_free(d->A->x);
+    d->A->n = 2;
+    d->A->p = Ap_2;
+    d->A->i = Ai_2;
+    d->A->x = Ax_2;
+    d->P = &P_bad;
+    exitflag = scs(d, k, stgs, sol, &info);
+    mu_assert("validation: P unsorted row indices should fail",
+              exitflag == SCS_FAILED);
+    d->c = SCS_NULL;
+    d->A->p = SCS_NULL;
+    d->A->i = SCS_NULL;
+    d->A->x = SCS_NULL;
+    d->P = SCS_NULL;
+    VALIDATION_CLEANUP();
+  }
+
+  /* P has duplicate row indices in a column */
+  {
+    scs_int Ap_2[] = {0, 1, 2};
+    scs_int Ai_2[] = {0, 1};
+    scs_float Ax_2[] = {1.0, 1.0};
+    scs_float c_2[] = {1.0, 1.0};
+    scs_int Pp_dup[] = {0, 1, 3};
+    scs_int Pi_dup[] = {0, 0, 0};
+    scs_float Px_dup[] = {1.0, 0.5, 0.5};
+    ScsMatrix P_bad = {Px_dup, Pi_dup, Pp_dup, 2, 2};
+    VALIDATION_SETUP();
+    d->n = 2;
+    scs_free(d->c);
+    d->c = c_2;
+    scs_free(d->A->p);
+    scs_free(d->A->i);
+    scs_free(d->A->x);
+    d->A->n = 2;
+    d->A->p = Ap_2;
+    d->A->i = Ai_2;
+    d->A->x = Ax_2;
+    d->P = &P_bad;
+    exitflag = scs(d, k, stgs, sol, &info);
+    mu_assert("validation: P duplicate row indices should fail",
+              exitflag == SCS_FAILED);
+    d->c = SCS_NULL;
+    d->A->p = SCS_NULL;
+    d->A->i = SCS_NULL;
+    d->A->x = SCS_NULL;
+    d->P = SCS_NULL;
+    VALIDATION_CLEANUP();
+  }
+
 #undef VALIDATION_SETUP
 #undef VALIDATION_CLEANUP
 

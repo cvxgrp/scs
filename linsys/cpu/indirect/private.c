@@ -4,7 +4,7 @@
 
 /* ======================== Matrix Helpers ======================== */
 
-static void transpose(const ScsMatrix *A, ScsLinSysWork *p) {
+static scs_int transpose(const ScsMatrix *A, ScsLinSysWork *p) {
   scs_int *Ci = p->At->i;
   scs_int *Cp = p->At->p;
   scs_float *Cx = p->At->x;
@@ -23,6 +23,9 @@ static void transpose(const ScsMatrix *A, ScsLinSysWork *p) {
 #endif
 
   z = (scs_int *)scs_calloc(m, sizeof(scs_int));
+  if (!z) {
+    return -1;
+  }
   for (i = 0; i < Ap[n]; i++)
     z[Ai[i]]++;          /* row counts */
   SCS(cumsum)(Cp, z, m); /* row pointers */
@@ -43,6 +46,7 @@ static void transpose(const ScsMatrix *A, ScsLinSysWork *p) {
   scs_printf("finished transposing A, time: %1.2es\n",
              SCS(tocq)(&transpose_timer) / 1e3);
 #endif
+  return 0;
 }
 
 /* Not possible to do this on the fly due to M_ii += a_i' (R_y)^-1 a_i */
@@ -213,7 +217,7 @@ static scs_int eig_gram(ScsLinSysWork *p, const scs_float *W,
                         const scs_float *AW, scs_int k, scs_float *G) {
   scs_int a, b, n = p->n;
   for (a = 0; a < k; ++a) {
-    for (b = 0; b < k; ++b) {
+    for (b = 0; b <= a; ++b) {
       G[b * k + a] = SCS(dot)(W + (size_t)a * n, AW + (size_t)b * n, n);
     }
   }
@@ -311,18 +315,25 @@ static scs_int pcg(ScsLinSysWork *pr, const scs_float *s, scs_float *b,
   apply_pre_conditioner(z, r, n, pr);
   /* ztr = z'r */
   ztr = SCS(dot)(z, r, n);
+  if (!isfinite(ztr)) {
+    return 0;
+  }
   /* p = z */
   memcpy(p, z, n * sizeof(scs_float));
   SCS(eigcg_start)(&pr->dfl, z, ztr);
 
   for (i = 0; i < max_its; ++i) {
-    scs_float norm_r, beta;
+    scs_float ptGp, norm_r, beta;
     scs_int k;
     scs_float *M = pr->M;
     /* Gp = Mat * p */
     mat_vec(A, P, pr, p, Gp);
     /* alpha = z'r / p'G p */
-    alpha = ztr / SCS(dot)(p, Gp, n);
+    ptGp = SCS(dot)(p, Gp, n);
+    if (!(ptGp > 0.) || !isfinite(ptGp)) {
+      break;
+    }
+    alpha = ztr / ptGp;
     /* b += alpha * p */
     SCS(add_scaled_array)(b, p, n, alpha);
     /* r -= alpha * G p */
@@ -337,12 +348,21 @@ static scs_int pcg(ScsLinSysWork *pr, const scs_float *s, scs_float *b,
       scs_float rk = r[k], zk = rk * M[k], ark = ABS(rk);
       z[k] = zk;
       ztr += zk * rk;
-      if (ark > norm_r) norm_r = ark;
+      if (!(ark <= norm_r)) {
+        if (isnan(rk)) {
+          norm_r = ark;
+          break;
+        }
+        norm_r = ark;
+      }
     }
 #if VERBOSITY > 3
     scs_printf("tol: %.4e, resid: %.4e, iters: %li\n", tol, norm_r,
                (long)i + 1);
 #endif
+    if (!isfinite(norm_r) || !isfinite(ztr)) {
+      break;
+    }
     if (norm_r < tol) {
       return i + 1;
     }
@@ -401,7 +421,10 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
     scs_free_lin_sys_work(p);
     return SCS_NULL;
   }
-  transpose(A, p);
+  if (transpose(A, p) != 0) {
+    scs_free_lin_sys_work(p);
+    return SCS_NULL;
+  }
 
   /* preconditioner memory */
   p->diag_r = diag_r;

@@ -186,6 +186,7 @@ static ScsMatrix *permute_kkt(const ScsMatrix *A, const ScsMatrix *P,
   if (!Pinv || !idx_mapping) {
     SCS(cs_spfree)(kkt);
     scs_free(Pinv);
+    scs_free(idx_mapping);
     scs_free(info);
     return SCS_NULL;
   }

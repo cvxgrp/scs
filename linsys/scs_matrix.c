@@ -64,8 +64,60 @@ void SCS(free_scs_matrix)(ScsMatrix *A) {
 
 /* ======================== Validation ======================== */
 
+static scs_int validate_csc_matrix(const ScsMatrix *M, const char *name,
+                                   scs_int upper_tri) {
+  scs_int i, j, nz;
+  if (!M->x || !M->i || !M->p) {
+    scs_printf("%s data incompletely specified\n", name);
+    return -1;
+  }
+  if (M->p[0] != 0) {
+    scs_printf("%s->p[0] must equal 0\n", name);
+    return -1;
+  }
+  for (j = 0; j < M->n; ++j) {
+    if (M->p[j] < 0 || M->p[j] > M->p[j + 1]) {
+      scs_printf("%s->p (column pointers) must be nonnegative and "
+                 "nondecreasing\n",
+                 name);
+      return -1;
+    }
+  }
+  nz = M->p[M->n];
+  if (((scs_float)nz / M->m > M->n) || (nz < 0)) {
+    scs_printf("%snz (nonzeros in %s) = %li, outside of valid range\n", name,
+               name, (long)nz);
+    return -1;
+  }
+  for (j = 0; j < M->n; ++j) {
+    scs_int prev_row = -1;
+    for (i = M->p[j]; i < M->p[j + 1]; ++i) {
+      if (M->i[i] < 0 || M->i[i] >= M->m) {
+        scs_printf("%s row index %li outside valid range [0, %li]\n", name,
+                   (long)M->i[i], (long)M->m - 1);
+        return -1;
+      }
+      if (M->i[i] <= prev_row) {
+        scs_printf("%s row indices must be strictly increasing within each "
+                   "column (col %li)\n",
+                   name, (long)j);
+        return -1;
+      }
+      prev_row = M->i[i];
+      if (upper_tri && M->i[i] > j) {
+        scs_printf("%s is not upper triangular\n", name);
+        return -1;
+      }
+      if (!isfinite(M->x[i])) {
+        scs_printf("%s contains a non-finite entry\n", name);
+        return -1;
+      }
+    }
+  }
+  return 0;
+}
+
 scs_int SCS(validate_lin_sys)(const ScsMatrix *A, const ScsMatrix *P) {
-  scs_int i, j, Anz, Pnz;
   if (!A) {
     scs_printf("A matrix missing\n");
     return -1;
@@ -74,43 +126,10 @@ scs_int SCS(validate_lin_sys)(const ScsMatrix *A, const ScsMatrix *P) {
     scs_printf("A matrix dimensions must be positive\n");
     return -1;
   }
-  if (!A->x || !A->i || !A->p) {
-    scs_printf("data incompletely specified\n");
+  if (validate_csc_matrix(A, "A", 0) < 0) {
     return -1;
-  }
-  if (A->p[0] != 0) {
-    scs_printf("A->p[0] must equal 0\n");
-    return -1;
-  }
-  for (j = 0; j < A->n; ++j) {
-    if (A->p[j] < 0 || A->p[j] > A->p[j + 1]) {
-      scs_printf("A->p (column pointers) must be nonnegative and "
-                 "nondecreasing\n");
-      return -1;
-    }
-  }
-  Anz = A->p[A->n];
-  if (((scs_float)Anz / A->m > A->n) || (Anz < 0)) {
-    scs_printf("Anz (nonzeros in A) = %li, outside of valid range\n",
-               (long)Anz);
-    return -1;
-  }
-  for (i = 0; i < Anz; ++i) {
-    if (A->i[i] < 0 || A->i[i] >= A->m) {
-      scs_printf("A row index %li outside valid range [0, %li]\n",
-                 (long)A->i[i], (long)A->m - 1);
-      return -1;
-    }
-    if (!isfinite(A->x[i])) {
-      scs_printf("A contains a non-finite entry\n");
-      return -1;
-    }
   }
   if (P) {
-    if (!P->x || !P->i || !P->p) {
-      scs_printf("P matrix incompletely specified\n");
-      return -1;
-    }
     if (P->n != A->n) {
       scs_printf("P dimension = %li, inconsistent with n = %li\n", (long)P->n,
                  (long)A->n);
@@ -120,39 +139,8 @@ scs_int SCS(validate_lin_sys)(const ScsMatrix *A, const ScsMatrix *P) {
       scs_printf("P is not square\n");
       return -1;
     }
-    if (P->p[0] != 0) {
-      scs_printf("P->p[0] must equal 0\n");
+    if (validate_csc_matrix(P, "P", 1) < 0) {
       return -1;
-    }
-    for (j = 0; j < P->n; ++j) {
-      if (P->p[j] < 0 || P->p[j] > P->p[j + 1]) {
-        scs_printf("P->p (column pointers) must be nonnegative and "
-                   "nondecreasing\n");
-        return -1;
-      }
-    }
-    Pnz = P->p[P->n];
-    if (((scs_float)Pnz / P->m > P->n) || (Pnz < 0)) {
-      scs_printf("Pnz (nonzeros in P) = %li, outside of valid range\n",
-                 (long)Pnz);
-      return -1;
-    }
-    for (j = 0; j < P->n; j++) { /* cols */
-      for (i = P->p[j]; i < P->p[j + 1]; i++) {
-        if (P->i[i] < 0 || P->i[i] >= P->n) {
-          scs_printf("P row index %li outside valid range [0, %li]\n",
-                     (long)P->i[i], (long)P->n - 1);
-          return -1;
-        }
-        if (P->i[i] > j) { /* if row > */
-          scs_printf("P is not upper triangular\n");
-          return -1;
-        }
-        if (!isfinite(P->x[i])) {
-          scs_printf("P contains a non-finite entry\n");
-          return -1;
-        }
-      }
     }
   }
   return 0;
@@ -174,7 +162,7 @@ void SCS(accum_by_atrans)(const ScsMatrix *A, const scs_float *x,
   scs_int *Ai = A->i;
   scs_float *Ax = A->x;
 #ifdef _OPENMP
-#pragma omp parallel for private(p, c1, c2, yj)
+#pragma omp parallel for private(p, c1, c2, yj) if (A->p[n] >= 10000)
 #endif
   for (j = 0; j < n; j++) {
     yj = y[j];
@@ -745,6 +733,8 @@ ScsScaling *SCS(normalize_a_p)(ScsMatrix *P, ScsMatrix *A, const scs_float *b,
     scs_free(scal);
     scs_free(Dt);
     scs_free(Et);
+    scs_free(bt);
+    scs_free(ct);
     return SCS_NULL;
   }
 
