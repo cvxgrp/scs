@@ -62,7 +62,6 @@ struct SCS_WORK {
   scs_float *u, *u_t;
   scs_float *v, *v_prev;
   scs_float *rsk;                /* rsk [ r; s; kappa ] */
-  scs_float *h;                  /* h = [c; b] */
   scs_float *g;                  /* g = (I + M)^{-1} h */
   /* scratch, n + m each, nothing kept in them between calls: kkt_res and
    * kkt_corr, the right-hand side [c; -b] and the refined candidate of the
@@ -102,6 +101,7 @@ struct SCS_WORK {
   scs_float *b_orig, *c_orig;     /* original unnormalized b and c vectors */
   scs_float nm_b_orig, nm_c_orig; /* unnormalized NORM(b), NORM(c) */
   scs_float nm_a_orig;            /* unnormalized max abs entry of A */
+  scs_float nm_p_orig;            /* unnormalized max abs entry of P */
   /* consecutive checks the infeas/unbdd certificate has passed */
   scs_int infeas_cert_streak, unbdd_cert_streak;
   AaWork *accel;                  /* struct for acceleration workspace */

@@ -33,7 +33,15 @@ scs_float SCS(tocq)(SCS(timer) * t) {
 }
 
 #elif (defined __APPLE__)
+#include <pthread.h>
 #include <stdint.h>
+
+static mach_timebase_info_data_t scs_apple_tinfo;
+static pthread_once_t scs_apple_tinfo_once = PTHREAD_ONCE_INIT;
+
+static void scs_init_apple_tinfo(void) {
+  mach_timebase_info(&scs_apple_tinfo);
+}
 
 void SCS(tic)(SCS(timer) * t) {
   /* read current clock cycles */
@@ -43,13 +51,13 @@ void SCS(tic)(SCS(timer) * t) {
 scs_float SCS(tocq)(SCS(timer) * t) {
   uint64_t duration; /* elapsed time in clock cycles*/
 
+  pthread_once(&scs_apple_tinfo_once, scs_init_apple_tinfo);
   t->toc = mach_absolute_time();
   duration = t->toc - t->tic;
 
   /*conversion from clock cycles to nanoseconds*/
-  mach_timebase_info(&(t->tinfo));
-  duration *= t->tinfo.numer;
-  duration /= t->tinfo.denom;
+  duration *= scs_apple_tinfo.numer;
+  duration /= scs_apple_tinfo.denom;
 
   return (scs_float)duration / 1e6;
 }
@@ -96,37 +104,29 @@ scs_int SCS(deep_copy_data)(ScsData *dest, const ScsData *src) {
 }
 
 scs_int SCS(deep_copy_stgs)(ScsSettings *dest, const ScsSettings *src) {
-  memcpy(dest, src, sizeof(ScsSettings));
-  /* MATLAB does something weird with strdup, so use strcpy instead */
   char *tmp;
+  memcpy(dest, src, sizeof(ScsSettings));
+  dest->write_data_filename = SCS_NULL;
+  dest->log_csv_filename = SCS_NULL;
+  /* MATLAB does something weird with strdup, so use strcpy instead */
   if (src->write_data_filename) {
     /* sizeof(char) = 1 */
     tmp = (char *)scs_malloc(strlen(src->write_data_filename) + 1);
-    if (tmp) {
-      strcpy(tmp, src->write_data_filename);
-    }
     if (!tmp) {
-      dest->write_data_filename = SCS_NULL;
       return 0;
     }
+    strcpy(tmp, src->write_data_filename);
     dest->write_data_filename = tmp;
-  } else {
-    dest->write_data_filename = SCS_NULL;
   }
   /* MATLAB does something weird with strdup, so use strcpy instead */
   if (src->log_csv_filename) {
     /* sizeof(char) = 1 */
     tmp = (char *)scs_malloc(strlen(src->log_csv_filename) + 1);
-    if (tmp) {
-      strcpy(tmp, src->log_csv_filename);
-    }
     if (!tmp) {
-      dest->log_csv_filename = SCS_NULL;
       return 0;
     }
+    strcpy(tmp, src->log_csv_filename);
     dest->log_csv_filename = tmp;
-  } else {
-    dest->log_csv_filename = SCS_NULL;
   }
   return 1;
 }

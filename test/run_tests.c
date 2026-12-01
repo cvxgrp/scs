@@ -38,6 +38,7 @@
 #include "problems/test_box_cone.h"
 #include "problems/test_box_cone_t_weight.h"
 #include "problems/test_box_proj.h"
+#include "problems/test_core_audit.h"
 #include "problems/test_deflation.h"
 #include "problems/test_psd_n1.h"
 #include "problems/test_solver_options.h"
@@ -59,7 +60,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 140
+#define MU_TOTAL_TESTS 145
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -307,6 +308,11 @@ static void all_tests(void) {
   mu_run_test(test_mixed_cones);
   mu_run_test(test_non_psd_p);
   mu_run_test(test_root_plus_equivalence);
+  mu_run_test(test_norm_inf_nan);
+  mu_run_test(test_aa_reject_and_reset);
+  mu_run_test(test_cert_zero_a_and_large_c);
+  mu_run_test(test_root_plus_large_unnormalized);
+  mu_run_test(test_api_guards_and_comp_slack);
   mu_run_test(test_normalize_roundtrip_lp);
   mu_run_test(test_normalize_roundtrip_qp);
   mu_run_test(exp_design);

@@ -245,8 +245,8 @@ What it does not do
   struct (:code:`scs_update` does: it reports its own time as the setup
   time).
 * It does not redo any part of the setup, and it does not reset what the
-  workspace carries from one solve to the next: the adapted :code:`scale`,
-  the :code:`adaptive_diag_scale` multipliers and the acceleration memory
+  workspace carries from one solve to the next: the adapted :code:`scale`
+  and the :code:`adaptive_diag_scale` multipliers
   (see :ref:`warm_start`). A solve after the call therefore starts from the
   same state it would have started from without it. Called before the first
   solve, it solves with the same settings as passing the values to
@@ -277,7 +277,6 @@ Settings fixed at setup, and why:
      - The acceleration memory was sized and configured with them during
        setup.
    * - :code:`acceleration_interval`
-     - Read only by the solve, but the acceleration memory is kept from one
-       solve to the next and holds steps taken at the old interval.
+     - Kept fixed at setup with the other acceleration settings.
    * - :code:`write_data_filename`
      - The data were written during setup.

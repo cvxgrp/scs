@@ -339,9 +339,9 @@ static void build_augmented(aa_float *dst, const aa_float *src, aa_int dim,
   aa_int i;
   aa_int aug_rows = dim + mem;
   for (i = 0; i < len; ++i) {
-    aa_float *col = &dst[i * aug_rows];
-    memcpy(col, &src[i * dim], dim * sizeof(aa_float));
-    memset(&col[dim], 0, mem * sizeof(aa_float));
+    aa_float *col = &dst[(size_t)i * aug_rows];
+    memcpy(col, &src[(size_t)i * dim], (size_t)dim * sizeof(aa_float));
+    memset(&col[dim], 0, (size_t)mem * sizeof(aa_float));
     col[dim + i] = sqrt_r;
   }
 }
@@ -385,9 +385,9 @@ static void update_accel_params(const aa_float *x, const aa_float *f, AaWork *a,
   blas_int one = 1;
   blas_int bdim = (blas_int)a->dim;
   aa_float neg_onef = -1.0;
-  aa_float *s_col = &(a->S[idx * a->dim]);
-  aa_float *d_col = &(a->D[idx * a->dim]);
-  aa_float *y_col = &(a->Y[idx * a->dim]);
+  aa_float *s_col = &(a->S[(size_t)idx * a->dim]);
+  aa_float *d_col = &(a->D[(size_t)idx * a->dim]);
+  aa_float *y_col = &(a->Y[(size_t)idx * a->dim]);
 
   /* S[:, idx] = x - x_prev  (reads old a->x). */
   memcpy(s_col, x, sizeof(aa_float) * a->dim);
@@ -520,7 +520,7 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
        * regularizer at large state dimensions. */
       aa_float tol = r11 * (aa_float)len * AA_EPS;
       for (rank = 0; rank < len; ++rank) {
-        if (fabs(a->A_aug[rank * aug_rows + rank]) < tol) break;
+        if (fabs(a->A_aug[(size_t)rank * aug_rows + rank]) < tol) break;
       }
     }
     if (rank == 0) info = 1;
@@ -531,18 +531,19 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
    *    `rank` entries (= Q_rank' c̃); pass `rank` to ormqr so it applies
    *    only the reflectors we care about. */
   if (info == 0) {
-    memcpy(a->c_aug, a->g, a->dim * sizeof(aa_float));
-    memset(&a->c_aug[a->dim], 0, a->mem * sizeof(aa_float));
+    memcpy(a->c_aug, a->g, (size_t)a->dim * sizeof(aa_float));
+    memset(&a->c_aug[a->dim], 0, (size_t)a->mem * sizeof(aa_float));
     BLAS(ormqr)
     ("Left", "Trans", &aug_rows, &one, &brank, a->A_aug, &aug_rows, a->tau,
      a->c_aug, &aug_rows, a->qr_work, &a->qr_lwork, &info);
+    lapack_info = info;
   }
 
   /* 4. Solve the reduced rank×rank system for γ_red (pivoted order),
    *    then un-permute into the natural-order γ consumed by `f -= D γ`. */
   if (info == 0) {
     /* Preserve the RHS for iterative refinement below. */
-    memcpy(a->c_top_save, a->c_aug, rank * sizeof(aa_float));
+    memcpy(a->c_top_save, a->c_aug, (size_t)rank * sizeof(aa_float));
 
     if (a->type1) {
       /* Type-I: build B_aug with the pivoted Y columns (first `rank` only),
@@ -551,25 +552,28 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
        * the permuted B̃ has √r at row (jpvt[i]-1). */
       for (i = 0; i < rank; ++i) {
         aa_int piv = a->jpvt[i] - 1; /* LAPACK jpvt is 1-indexed */
-        aa_float *col = &a->B_aug[i * aug_rows];
-        memcpy(col, &a->Y[piv * a->dim], a->dim * sizeof(aa_float));
-        memset(&col[a->dim], 0, a->mem * sizeof(aa_float));
+        aa_float *col = &a->B_aug[(size_t)i * aug_rows];
+        memcpy(col, &a->Y[(size_t)piv * a->dim],
+               (size_t)a->dim * sizeof(aa_float));
+        memset(&col[a->dim], 0, (size_t)a->mem * sizeof(aa_float));
         col[a->dim + piv] = sqrt_r;
       }
       BLAS(ormqr)
       ("Left", "Trans", &aug_rows, &brank, &brank, a->A_aug, &aug_rows,
        a->tau, a->B_aug, &aug_rows, a->qr_work, &a->qr_lwork, &info);
+      lapack_info = info;
       if (info == 0) {
         /* W (mem×mem, LDA=mem) holds the rank×rank top-left block. */
         for (i = 0; i < rank; ++i) {
-          memcpy(&a->W[i * a->mem], &a->B_aug[i * aug_rows],
-                 rank * sizeof(aa_float));
-          memcpy(&a->W_orig[i * a->mem], &a->W[i * a->mem],
-                 rank * sizeof(aa_float));
+          memcpy(&a->W[(size_t)i * a->mem], &a->B_aug[(size_t)i * aug_rows],
+                 (size_t)rank * sizeof(aa_float));
+          memcpy(&a->W_orig[(size_t)i * a->mem], &a->W[(size_t)i * a->mem],
+                 (size_t)rank * sizeof(aa_float));
         }
-        memcpy(a->gamma_red, a->c_top_save, rank * sizeof(aa_float));
+        memcpy(a->gamma_red, a->c_top_save, (size_t)rank * sizeof(aa_float));
         BLAS(gesv)
         (&brank, &one, a->W, &bmem, a->ipiv, a->gamma_red, &brank, &info);
+        lapack_info = info;
         if (info == 0) {
           /* Iterative refinement: repeat while δ is still contracting,
            * capped at ir_max_steps. Each step: ρ = c_top - W_orig γ_red,
@@ -580,15 +584,17 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
           aa_int k;
           for (k = 0; k < a->ir_max_steps; ++k) {
             aa_float dnorm;
-            memcpy(a->ir_res, a->c_top_save, rank * sizeof(aa_float));
+            memcpy(a->ir_res, a->c_top_save, (size_t)rank * sizeof(aa_float));
             BLAS(gemv)
             ("NoTrans", &brank, &brank, &neg_onef, a->W_orig, &bmem,
              a->gamma_red, &one, &onef, a->ir_res, &one);
             BLAS(getrs)
             ("NoTrans", &brank, &one, a->W, &bmem, a->ipiv, a->ir_res,
              &brank, &info);
+            lapack_info = info;
             if (info != 0) break;
             dnorm = aa_nrm2(&brank, a->ir_res, &one);
+            if (!isfinite(dnorm) || (k > 0 && dnorm > prev_dnorm)) break;
             BLAS(axpy)(&brank, &onef, a->ir_res, &one, a->gamma_red, &one);
             if (k > 0 && dnorm >= 0.5 * prev_dnorm) break;
             prev_dnorm = dnorm;
@@ -600,7 +606,7 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
        * solution u; the rank×rank leading block of R lives in the upper
        * triangle of A_aug. Rank truncation above already guaranteed the
        * diagonal is nonzero through index rank-1. */
-      memcpy(a->gamma_red, a->c_top_save, rank * sizeof(aa_float));
+      memcpy(a->gamma_red, a->c_top_save, (size_t)rank * sizeof(aa_float));
       BLAS(trsv)("Upper", "NoTrans", "NonUnit", &brank, a->A_aug,
                  &aug_rows, a->gamma_red, &one);
       /* Iterative refinement, capped at ir_max_steps with early stop when
@@ -611,7 +617,7 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
         aa_int k;
         for (k = 0; k < a->ir_max_steps; ++k) {
           aa_float dnorm;
-          memcpy(a->ir_res, a->gamma_red, rank * sizeof(aa_float));
+          memcpy(a->ir_res, a->gamma_red, (size_t)rank * sizeof(aa_float));
           BLAS(trmv)("Upper", "NoTrans", "NonUnit", &brank, a->A_aug,
                      &aug_rows, a->ir_res, &one);
           for (i = 0; i < rank; ++i) {
@@ -620,6 +626,7 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
           BLAS(trsv)("Upper", "NoTrans", "NonUnit", &brank, a->A_aug,
                      &aug_rows, a->ir_res, &one);
           dnorm = aa_nrm2(&brank, a->ir_res, &one);
+          if (!isfinite(dnorm) || (k > 0 && dnorm > prev_dnorm)) break;
           BLAS(axpy)(&brank, &onef, a->ir_res, &one, a->gamma_red, &one);
           if (k > 0 && dnorm >= 0.5 * prev_dnorm) break;
           prev_dnorm = dnorm;
@@ -662,10 +669,10 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
                  aa_norm);
     }
     /* Attribute the rejection to exactly one cause, in priority order.
-     * lapack_info is the original geqp3 return; the rank-0 path above may
-     * have set info=1 but that is the bookkeeping trick, not a LAPACK
-     * failure. Without this ordering, rank-0 would be miscounted as
-     * "lapack" via info. */
+     * lapack_info tracks the LAPACK routine return codes (geqp3, ormqr,
+     * gesv, getrs); the rank-0 path above sets info=1 as a bookkeeping
+     * signal, not a LAPACK failure. Without this ordering, rank-0 would
+     * be miscounted as "lapack" via info. */
     if (lapack_info != 0) {
       a->n_reject_lapack++;
     } else if (rank == 0) {
@@ -759,9 +766,9 @@ AaWork *aa_init(aa_int dim, aa_int mem, aa_int min_len, aa_int type1,
 
   a->g_prev = (aa_float *)scs_calloc(a->dim, sizeof(aa_float));
 
-  a->Y = (aa_float *)scs_calloc(a->dim * a->mem, sizeof(aa_float));
-  a->S = (aa_float *)scs_calloc(a->dim * a->mem, sizeof(aa_float));
-  a->D = (aa_float *)scs_calloc(a->dim * a->mem, sizeof(aa_float));
+  a->Y = (aa_float *)scs_calloc((size_t)a->dim * a->mem, sizeof(aa_float));
+  a->S = (aa_float *)scs_calloc((size_t)a->dim * a->mem, sizeof(aa_float));
+  a->D = (aa_float *)scs_calloc((size_t)a->dim * a->mem, sizeof(aa_float));
 
   {
     aa_int aug_rows = a->dim + a->mem;
