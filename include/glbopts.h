@@ -131,7 +131,9 @@ static inline void *_scs_mex_realloc(void *ptr, size_t n) {
 #define scs_realloc PyMem_Realloc
 static inline void *scs_calloc(size_t count, size_t size) {
   void *obj = PyMem_Malloc(count * size);
-  memset(obj, 0, count * size);
+  if (obj) {
+    memset(obj, 0, count * size);
+  }
   return obj;
 }
 #endif

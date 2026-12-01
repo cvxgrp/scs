@@ -58,7 +58,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 127
+#define MU_TOTAL_TESTS 129
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -156,9 +156,11 @@ _SKIP(bench_qap5)
 #if NO_READ_WRITE == 0
 #include "problems/hs21_tiny_qp_rw.h"
 #include "problems/test_rw_settings.h"
+#include "problems/test_rw_zero_nnz.h"
 #else
 _SKIP(hs21_tiny_qp_rw)
 _SKIP(test_rw_settings)
+_SKIP(test_rw_zero_nnz)
 #endif
 
 /* stored as doubles too, see above */
@@ -188,6 +190,7 @@ static void all_tests(void) {
   mu_run_test(test_solve_refine_idle);
   mu_run_test(test_solve_refine_csv);
   mu_run_test(test_csv_log);
+  mu_run_test(test_csv_header_columns);
   mu_run_test(test_solve_refine_correction);
   mu_run_test(test_lin_sys_solve);
   mu_run_test(test_eigcg_gram_factor);
@@ -214,6 +217,7 @@ static void all_tests(void) {
   mu_run_test(hs21_tiny_qp);
   mu_run_test(hs21_tiny_qp_rw);
   mu_run_test(test_rw_settings);
+  mu_run_test(test_rw_zero_nnz);
   mu_run_test(qafiro_tiny_qp);
   mu_run_test(infeasible_tiny_qp);
   mu_run_test(infeasible_lp);

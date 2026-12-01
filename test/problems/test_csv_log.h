@@ -257,3 +257,93 @@ out:
   return fail;
 #endif
 }
+
+static scs_int count_commas_in_line(const char *line) {
+  scs_int count = 0;
+  for (; *line != '\0'; ++line) {
+    if (*line == ',') {
+      ++count;
+    }
+  }
+  return count;
+}
+
+static const char *test_csv_header_columns(void) {
+#if NO_READ_WRITE > 0
+  return mu_skipped;
+#else
+  scs_float Ax[1] = {-1.0};
+  scs_int Ai[1] = {0};
+  scs_int Ap[2] = {0, 1};
+  scs_float b[1] = {-1.0};
+  scs_float c[1] = {1.0};
+  ScsMatrix A = {Ax, Ai, Ap, 1, 1};
+  ScsData d = {0};
+  ScsCone k = {0};
+  ScsSettings stgs = {0};
+  ScsSolution sol = {0};
+  ScsInfo info = {0};
+  const char *fname = "test_csv_header_cols.csv";
+  const char *fail = SCS_NULL;
+  FILE *f;
+  char line[4096];
+  scs_int header_commas = 0;
+  scs_int data_rows = 0;
+  scs_int expected_cols;
+  scs_int exitflag;
+
+#ifdef USE_SPECTRAL_CONES
+  expected_cols = 67;
+#else
+  expected_cols = 62;
+#endif
+
+  d.m = 1;
+  d.n = 1;
+  d.A = &A;
+  d.b = b;
+  d.c = c;
+  k.l = 1;
+
+  scs_set_default_settings(&stgs);
+  stgs.verbose = 0;
+  stgs.log_csv_filename = fname;
+
+  remove(fname);
+  exitflag = scs(&d, &k, &stgs, &sol, &info);
+  mu_assert("test_csv_header_columns: solve failed", exitflag == SCS_SOLVED);
+
+  f = fopen(fname, "r");
+  mu_assert("test_csv_header_columns: failed to open CSV file", f != SCS_NULL);
+  if (!fgets(line, sizeof(line), f)) {
+    fail = "test_csv_header_columns: empty CSV file";
+  } else if (!strchr(line, '\n')) {
+    fail = "test_csv_header_columns: header line truncated";
+  } else {
+    header_commas = count_commas_in_line(line);
+    if (header_commas != expected_cols) {
+      fail = "test_csv_header_columns: unexpected header column count";
+    }
+  }
+  while (!fail && fgets(line, sizeof(line), f)) {
+    if (!strchr(line, '\n')) {
+      fail = "test_csv_header_columns: data line truncated";
+      break;
+    }
+    if (count_commas_in_line(line) != header_commas) {
+      fail = "test_csv_header_columns: header/data column count mismatch";
+      break;
+    }
+    ++data_rows;
+  }
+  fclose(f);
+  remove(fname);
+  scs_free(sol.x);
+  scs_free(sol.y);
+  scs_free(sol.s);
+  if (!fail && data_rows == 0) {
+    fail = "test_csv_header_columns: no data rows logged";
+  }
+  return fail;
+#endif
+}
