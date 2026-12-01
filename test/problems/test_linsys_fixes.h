@@ -59,6 +59,60 @@ static const char *test_form_kkt_unsorted_p(void) {
     }
     SCS(cs_spfree)(K);
   }
+  /* Ensure unsorted distinct columns in A (and P) work seamlessly via scs()
+   * (docs/src/examples/qp.c with swapped col 0 pairs in A and swapped col 1
+   * pairs in P), returning (0.3, -0.7) across all linear solver backends. */
+  {
+    scs_float Px[] = {3., 2., -1.};
+    scs_int Pi[] = {0, 1, 0};
+    scs_int Pp[] = {0, 1, 3};
+    scs_float Ax[] = {1., -1., 1., 1.};
+    scs_int Ai[] = {1, 0, 0, 2};
+    scs_int Ap[] = {0, 2, 4};
+    scs_float b[] = {-1., 0.3, -0.5};
+    scs_float c[] = {-1., -1.};
+    ScsMatrix A = {Ax, Ai, Ap, 3, 2};
+    ScsMatrix P = {Px, Pi, Pp, 2, 2};
+    ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+    ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+    ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsInfo info = {0};
+    scs_int exitflag;
+
+    d->m = 3;
+    d->n = 2;
+    d->A = &A;
+    d->P = &P;
+    d->b = b;
+    d->c = c;
+    k->z = 1;
+    k->l = 2;
+
+    scs_set_default_settings(stgs);
+    stgs->verbose = 0;
+#ifdef SFLOAT
+    stgs->eps_abs = 1e-5;
+    stgs->eps_rel = 1e-5;
+#else
+    stgs->eps_abs = 1e-9;
+    stgs->eps_rel = 1e-9;
+#endif
+    exitflag = scs(d, k, stgs, sol, &info);
+    mu_assert("unsorted_qp: expected SCS_SOLVED", exitflag == SCS_SOLVED);
+#ifdef SFLOAT
+    mu_assert("unsorted_qp: wrong x[0]", ABS(sol->x[0] - 0.3) < 1e-4);
+    mu_assert("unsorted_qp: wrong x[1]", ABS(sol->x[1] - (-0.7)) < 1e-4);
+#else
+    mu_assert("unsorted_qp: wrong x[0]", ABS(sol->x[0] - 0.3) < 1e-7);
+    mu_assert("unsorted_qp: wrong x[1]", ABS(sol->x[1] - (-0.7)) < 1e-7);
+#endif
+
+    SCS(free_sol)(sol);
+    scs_free(stgs);
+    scs_free(k);
+    scs_free(d);
+  }
   return 0;
 }
 

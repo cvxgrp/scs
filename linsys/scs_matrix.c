@@ -17,6 +17,69 @@
 
 /* ======================== Matrix Copy / Free ======================== */
 
+static void sift_down_col(scs_int *idx, scs_float *val, scs_int root,
+                          scs_int len) {
+  for (;;) {
+    scs_int left = 2 * root + 1;
+    scs_int largest = root;
+    if (left >= len) {
+      break;
+    }
+    if (idx[left] > idx[largest]) {
+      largest = left;
+    }
+    if (left + 1 < len && idx[left + 1] > idx[largest]) {
+      largest = left + 1;
+    }
+    if (largest == root) {
+      break;
+    }
+    {
+      scs_int ti = idx[root];
+      scs_float tv = val[root];
+      idx[root] = idx[largest];
+      val[root] = val[largest];
+      idx[largest] = ti;
+      val[largest] = tv;
+    }
+    root = largest;
+  }
+}
+
+/* Put each column of A into ascending row-index order in place; O(nnz) no-op
+ * when already sorted. */
+static void sort_csc_columns(ScsMatrix *A) {
+  scs_int j;
+  for (j = 0; j < A->n; ++j) {
+    scs_int start = A->p[j];
+    scs_int end = A->p[j + 1];
+    scs_int len = end - start;
+    scs_int k, unsorted = 0;
+    for (k = start + 1; k < end; ++k) {
+      if (A->i[k] < A->i[k - 1]) {
+        unsorted = 1;
+        break;
+      }
+    }
+    if (unsorted) {
+      scs_int *idx = A->i + start;
+      scs_float *val = A->x + start;
+      for (k = len / 2 - 1; k >= 0; --k) {
+        sift_down_col(idx, val, k, len);
+      }
+      for (k = len - 1; k > 0; --k) {
+        scs_int ti = idx[0];
+        scs_float tv = val[0];
+        idx[0] = idx[k];
+        val[0] = val[k];
+        idx[k] = ti;
+        val[k] = tv;
+        sift_down_col(idx, val, 0, k);
+      }
+    }
+  }
+}
+
 scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
   scs_int Anz;
   ScsMatrix *A;
@@ -49,6 +112,7 @@ scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
     memcpy(A->i, src->i, sizeof(scs_int) * Anz);
   }
   memcpy(A->p, src->p, sizeof(scs_int) * (src->n + 1));
+  sort_csc_columns(A);
   *dstp = A;
   return 1;
 }
@@ -67,6 +131,7 @@ void SCS(free_scs_matrix)(ScsMatrix *A) {
 static scs_int validate_csc_matrix(const ScsMatrix *M, const char *name,
                                    scs_int upper_tri) {
   scs_int i, j, nz;
+  scs_int *seen = SCS_NULL;
   if (!M->x || !M->i || !M->p) {
     scs_printf("%s data incompletely specified\n", name);
     return -1;
@@ -91,29 +156,56 @@ static scs_int validate_csc_matrix(const ScsMatrix *M, const char *name,
   }
   for (j = 0; j < M->n; ++j) {
     scs_int prev_row = -1;
+    scs_int unsorted = 0;
     for (i = M->p[j]; i < M->p[j + 1]; ++i) {
-      if (M->i[i] < 0 || M->i[i] >= M->m) {
+      scs_int row = M->i[i];
+      if (row < 0 || row >= M->m) {
         scs_printf("%s row index %li outside valid range [0, %li]\n", name,
-                   (long)M->i[i], (long)M->m - 1);
+                   (long)row, (long)M->m - 1);
+        scs_free(seen);
         return -1;
       }
-      if (M->i[i] <= prev_row) {
-        scs_printf("%s row indices must be strictly increasing within each "
-                   "column (col %li)\n",
-                   name, (long)j);
-        return -1;
-      }
-      prev_row = M->i[i];
-      if (upper_tri && M->i[i] > j) {
+      if (upper_tri && row > j) {
         scs_printf("%s is not upper triangular\n", name);
+        scs_free(seen);
         return -1;
       }
       if (!isfinite(M->x[i])) {
         scs_printf("%s contains a non-finite entry\n", name);
+        scs_free(seen);
         return -1;
+      }
+      if (row == prev_row) {
+        scs_printf("%s contains duplicate row index %li in col %li\n", name,
+                   (long)row, (long)j);
+        scs_free(seen);
+        return -1;
+      }
+      if (row < prev_row) {
+        unsorted = 1;
+      }
+      prev_row = row;
+    }
+    if (unsorted) {
+      if (!seen) {
+        seen = (scs_int *)scs_calloc(M->m, sizeof(scs_int));
+        if (!seen) {
+          return -1;
+        }
+      }
+      for (i = M->p[j]; i < M->p[j + 1]; ++i) {
+        scs_int row = M->i[i];
+        if (seen[row] == j + 1) {
+          scs_printf("%s contains duplicate row index %li in col %li\n", name,
+                     (long)row, (long)j);
+          scs_free(seen);
+          return -1;
+        }
+        seen[row] = j + 1;
       }
     }
   }
+  scs_free(seen);
   return 0;
 }
 
