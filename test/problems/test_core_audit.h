@@ -262,6 +262,64 @@ static const char *test_cert_zero_a_and_large_c(void) {
     mu_assert("cert_large_c: bounded QP falsely certified SCS_UNBOUNDED",
               exitflag != SCS_UNBOUNDED);
   }
+
+#ifndef SFLOAT
+  /* 3) Bounded QP with A = 0, fixed slack s = b = (1, 1), P = diag(1, 1e-8),
+   * c = (0, -1): unique minimizer is (0, 1e8). Even with A = 0, res_unbdd_a
+   * measures Ax + s, so slack still matters and tighten_unbdd keeps the
+   * double-precision direct solver from misclassifying as SCS_UNBOUNDED. */
+  if (strstr(scs_get_lin_sys_method(), "indirect") == SCS_NULL) {
+    ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+    ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+    ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+    ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+    ScsInfo info = {0};
+    scs_float Ax[] = {0.0};
+    scs_int Ai[] = {0};
+    scs_int Ap[] = {0, 0, 0};
+    scs_float Px[] = {1.0, (scs_float)1e-8};
+    scs_int Pi[] = {0, 1};
+    scs_int Pp[] = {0, 1, 2};
+    scs_float b[] = {1.0, 1.0};
+    scs_float c[] = {0.0, -1.0};
+    scs_int exitflag;
+
+    d->m = 2;
+    d->n = 2;
+    d->b = b;
+    d->c = c;
+    d->A = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+    d->A->m = 2;
+    d->A->n = 2;
+    d->A->x = Ax;
+    d->A->i = Ai;
+    d->A->p = Ap;
+    d->P = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+    d->P->m = 2;
+    d->P->n = 2;
+    d->P->x = Px;
+    d->P->i = Pi;
+    d->P->p = Pp;
+    k->l = 2;
+
+    scs_set_default_settings(stgs);
+    stgs->verbose = 0;
+    exitflag = scs(d, k, stgs, sol, &info);
+
+    mu_assert("cert_zero_a_bounded_qp: expected SCS_SOLVED",
+              exitflag == SCS_SOLVED);
+    mu_assert("cert_zero_a_bounded_qp: wrong x[0]", ABS(sol->x[0]) < 1e-3);
+    mu_assert("cert_zero_a_bounded_qp: wrong x[1]",
+              ABS(sol->x[1] - 1e8) < 1e4);
+
+    SCS(free_sol)(sol);
+    scs_free(d->A);
+    scs_free(d->P);
+    scs_free(k);
+    scs_free(stgs);
+    scs_free(d);
+  }
+#endif
   return 0;
 }
 

@@ -142,8 +142,8 @@ static scs_int solve_direct(ScsWork *w, scs_int iter);
 static void compute_rsk(ScsWork *w);
 static void update_dual_vars(ScsWork *w);
 static scs_int project_cones(ScsWork *w, const ScsCone *k, scs_int iter);
-static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
-                     scs_int iter);
+static scs_int finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
+                        scs_int iter);
 static scs_int all_finite(const scs_float *x, scs_int len);
 static void set_diag_r(ScsWork *w);
 static ScsWork *init_work(const ScsData *d, const ScsCone *k,
@@ -705,23 +705,24 @@ static scs_int has_converged(ScsWork *w, scs_int iter) {
    * checks to reject transient (e.g. accelerated) iterates. */
   {
     scs_float tighten_unbdd =
-        w->nm_a_orig > 0 ? MAX(1., SAFEDIV_POS(w->nm_c_orig, w->nm_a_orig))
-                         : 1.;
+        MAX(1., SAFEDIV_POS(w->nm_c_orig, w->nm_a_orig));
     scs_float tighten_unbdd_p =
         w->nm_p_orig > 0 ? MAX(1., SAFEDIV_POS(w->nm_c_orig, w->nm_p_orig))
                          : 1.;
     scs_float tighten_infeas =
-        w->nm_a_orig > 0 ? MAX(1., SAFEDIV_POS(w->nm_b_orig, w->nm_a_orig))
-                         : 1.;
-    if (isless(r->res_unbdd_a * tighten_unbdd, eps_infeas) &&
-        isless(r->res_unbdd_p * tighten_unbdd_p, eps_infeas)) {
+        MAX(1., SAFEDIV_POS(w->nm_b_orig, w->nm_a_orig));
+    if (isless(r->res_unbdd_a == 0. ? 0. : r->res_unbdd_a * tighten_unbdd,
+               eps_infeas) &&
+        isless(r->res_unbdd_p == 0. ? 0. : r->res_unbdd_p * tighten_unbdd_p,
+               eps_infeas)) {
       if (++w->unbdd_cert_streak >= CERT_PERSISTENCE_CHECKS) {
         return SCS_UNBOUNDED;
       }
     } else {
       w->unbdd_cert_streak = 0;
     }
-    if (isless(r->res_infeas * tighten_infeas, eps_infeas)) {
+    if (isless(r->res_infeas == 0. ? 0. : r->res_infeas * tighten_infeas,
+               eps_infeas)) {
       if (++w->infeas_cert_streak >= CERT_PERSISTENCE_CHECKS) {
         return SCS_INFEASIBLE;
       }
@@ -1075,11 +1076,14 @@ static void set_unfinished(const ScsWork *w, ScsSolution *sol, ScsInfo *info) {
 }
 
 /* sets solutions, re-scales by inner prods if infeasible or unbounded */
-static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
-                     scs_int iter) {
+static scs_int finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
+                        scs_int iter) {
   setx(w, sol);
   sety(w, sol);
   sets(w, sol);
+  if (!sol->x || !sol->y || !sol->s) {
+    return -1;
+  }
   if (w->stgs->normalize) {
     SCS(un_normalize_sol)(w->scal, sol);
   }
@@ -1132,6 +1136,7 @@ static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
                  info->comp_slack);
     }
   }
+  return 0;
 }
 
 /* ================ Workspace Init / Scale Updating ================== */
@@ -2590,7 +2595,10 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
   }
 
   /* populate solution vectors (unnormalized) and info */
-  finalize(w, sol, info, i);
+  if (finalize(w, sol, info, i) != 0) {
+    return failure(w, w->d->m, w->d->n, sol, info, SCS_FAILED,
+                   "error allocating solution vectors", "failure");
+  }
 
   /* populate timings */
   info->solve_time = SCS(tocq)(&solve_timer);
