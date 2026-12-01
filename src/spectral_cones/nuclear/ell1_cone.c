@@ -100,8 +100,8 @@ static void compute_cone_residuals_ell1(const scs_float *tx, scs_float t0,
  * "Efficient projections onto the l1-ball"). Scanning for the largest such
  * k is robust to repeated entries, where two-sided bracket searches can
  * fail to fire and produce points far outside the cone. */
-scs_int ell1_cone_proj_sorted(scs_float t0, const scs_float *x0,
-                              scs_float *proj, scs_int n) {
+scs_int SCS(ell1_cone_proj_sorted)(scs_float t0, const scs_float *x0,
+                                   scs_float *proj, scs_int n) {
   scs_float xSum, theta, th;
   scs_int k, kk, i;
 
@@ -172,9 +172,9 @@ static void in_place_shuffle_ell1(scs_float *x, Value_index *work, scs_int n) {
   }
 }
 
-int custom_cmp(const void *a, const void *b) {
-  Value_index *elemA = (Value_index *)a;
-  Value_index *elemB = (Value_index *)b;
+static int custom_cmp(const void *a, const void *b) {
+  const Value_index *elemA = (const Value_index *)a;
+  const Value_index *elemB = (const Value_index *)b;
   scs_float diff = fabs(elemB->value) - fabs(elemA->value);
   if (diff > 0) return 1;
   if (diff < 0) return -1;
@@ -201,7 +201,7 @@ void SCS(proj_ell_one)(scs_float *tx, scs_int n, ScsConeWork *c) {
   }
 
   /* project preprocessed vector */
-  ell1_cone_proj_sorted(t0, proj + 1, proj, n);
+  SCS(ell1_cone_proj_sorted)(t0, proj + 1, proj, n);
 
   /* recover original vector */
   in_place_shuffle_ell1(proj + 1, work, n);

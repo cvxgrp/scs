@@ -59,7 +59,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 132
+#define MU_TOTAL_TESTS 136
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -129,6 +129,7 @@ _SKIP(random_prob)
 #include "spectral_cones_problems/several_sum_largest.h"
 #include "spectral_cones_problems/test_ell1_cone.h"
 #include "spectral_cones_problems/test_ell1_and_nuc.h"
+#include "spectral_cones_problems/test_spectral_cones_fixes.h"
 #include "spectral_cones_problems/test_spectral_metric_updates.h"
 #else
 _SKIP(exp_design)
@@ -139,6 +140,10 @@ _SKIP(several_nuc_cone)
 _SKIP(several_logdet_cones)
 _SKIP(test_ell1_cone)
 _SKIP(test_ell1_and_nuc)
+_SKIP(test_sum_largest_large_scale)
+_SKIP(test_logdet_warmstart_after_analytic)
+_SKIP(test_log_cone_ipm_neg_zero)
+_SKIP(test_ell1_cone_proj_direct)
 _SKIP(test_spectral_metric_updates)
 #endif
 
@@ -307,6 +312,10 @@ static void all_tests(void) {
   mu_run_test(several_logdet_cones);
   mu_run_test(test_ell1_cone);
   mu_run_test(test_ell1_and_nuc);
+  mu_run_test(test_sum_largest_large_scale);
+  mu_run_test(test_logdet_warmstart_after_analytic);
+  mu_run_test(test_log_cone_ipm_neg_zero);
+  mu_run_test(test_ell1_cone_proj_direct);
   mu_run_test(test_spectral_metric_updates);
 }
 int main(void) {

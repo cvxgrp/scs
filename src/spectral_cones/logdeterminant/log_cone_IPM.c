@@ -21,15 +21,17 @@
 #define ABSTOL_IPM 1e-7
 #define RELTOL_IPM 1e-6
 #define MAX_ITER_IPM 100
+#define MAX_BACKTRACK_IPM 100
+#define MIN_STEP_IPM 1e-16
 #define BETA_IPM 0.5
 #define STEP_IPM 0.99
 #define ALPHA_IPM 0.01
 #define MAX_RELAXED_ITERS 8
 
-blas_int bi_one = 1;
-scs_float d_one = 1.0;
-scs_float d_minus_one = -1.0;
-blas_int bi_three = 3;
+static const blas_int bi_one = 1;
+static const scs_float d_one = 1.0;
+static const scs_float d_minus_one = -1.0;
+static const blas_int bi_three = 3;
 
 #ifdef __cplusplus
 extern "C" {
@@ -67,7 +69,7 @@ static void f_oracle(const scs_float *u1, scs_float r, scs_float t0,
   grad_f0[n + 2] = -1.0;
 
   /* compute f_u */
-  sum_log_xv = sum_log(u1 + 2, n) - n * log(u1[1]);
+  sum_log_xv = SCS(sum_log)(u1 + 2, n) - n * log(u1[1]);
   norm_2 = SCS(norm_2)(grad_f0 + 2, n);
   f_u[0] = 0.5 * (grad_f0[0] * grad_f0[0] + grad_f0[1] * grad_f0[1] +
                   norm_2 * norm_2) -
@@ -118,7 +120,7 @@ static scs_float find_max_step_size(const scs_float *u1, const scs_float *z,
 
   step_size = MIN(1.0, STEP_IPM * step_max);
 
-  while (step_size > step_max_dom) {
+  while (step_size > STEP_IPM * step_max_dom && step_size >= MIN_STEP_IPM) {
     step_size *= BETA_IPM;
   }
 
@@ -335,9 +337,9 @@ static void KKT_solve(const scs_float *z, const scs_float *w,
  * the dimension of x0. The variable is u1 = [t, v, x], and epigraph
  * variable r
  */
-scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
-                     scs_int n, scs_float *workspace, Newton_stats *stats,
-                     scs_int variant) {
+scs_int SCS(log_cone_IPM)(scs_float t0, scs_float v0, scs_float *x0,
+                          scs_float *u1, scs_int n, scs_float *workspace,
+                          Newton_stats *stats, scs_int variant) {
   scs_int m = 3;
   scs_int u_dim = n + 3;
   scs_int u1_dim = n + 2;
@@ -384,17 +386,24 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
   KKT_solver_workspace KKT_work;
 
   scs_int relaxed_iters;
-  size_t iter;
+  int iter;
   scs_float theta1, theta2, theta3;
   scs_float pres0, dres0;
   scs_float phi0, dphi0, step_size0;
 
-  scale1 = MAX(t0, scale1);
-  scale1 = MAX(v0, scale1);
-  scale1 = 1 / scale1;
-  t0 = t0 * scale1;
-  v0 = v0 * scale1;
-  SCS(scale_array)(x0, scale1, n);
+  scale1 = MAX(ABS(t0), scale1);
+  scale1 = MAX(ABS(v0), scale1);
+  if (!isfinite(scale1)) {
+    return -1;
+  }
+  if (scale1 > 0.0) {
+    scs_float inv_scale = 1.0 / scale1;
+    t0 = t0 * inv_scale;
+    v0 = v0 * inv_scale;
+    SCS(scale_array)(x0, inv_scale, n);
+  } else {
+    scale1 = 1.0;
+  }
 
   /* Parse workspace */
   x_inv = workspace;
@@ -469,8 +478,8 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
   step_size0 = 0.0;
 
 #ifdef SPECTRAL_DEBUG
-  printf("%-3s%-15s%-15s%-15s%-10s%-10s\n", "", "gap", "pres", "dres", "sig",
-         "step");
+  scs_printf("%-3s%-15s%-15s%-15s%-10s%-10s\n", "", "gap", "pres", "dres",
+             "sig", "step");
 #endif
 
   for (iter = 0; iter < MAX_ITER_IPM; ++iter) {
@@ -489,6 +498,7 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
     scs_float dphi;
     scs_float step_size;
     scs_int j;
+    bool stalled = false;
 
     /* evaluate oracle */
     for (i = 0; i < n; i++) {
@@ -527,8 +537,8 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
     if (dres < FEASTOL_IPM && pres < FEASTOL_IPM &&
         (gap < ABSTOL_IPM || relgap <= RELTOL_IPM)) {
 #ifdef SPECTRAL_DEBUG
-      printf("optimal solution found: \n");
-      printf("gap / pres / dres: %.7e, %.7e, %.7e \n", gap, pres, dres);
+      scs_printf("optimal solution found: \n");
+      scs_printf("gap / pres / dres: %.7e, %.7e, %.7e \n", gap, pres, dres);
 #endif
       break;
     }
@@ -565,6 +575,7 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
 
     for (j = 0; j < 2; ++j) {
       bool backtrack;
+      scs_int bt_iter = 0;
 
       /*
        * For j = 0 we compute the affine-scaling direction.
@@ -601,8 +612,16 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
         memcpy(s_new, s, 3 * sizeof(*s));
         SCS(add_scaled_array)(s_new, ds, m, step_size);
 
+        if (!(u1_new[1] > 0.0)) {
+          SCS(scale_array)(x0, scale1, n);
+          return -1;
+        }
         /* evaluate oracle in u_new */
         for (i = 0; i < n; i++) {
+          if (!(u1_new[i + 2] > 0.0)) {
+            SCS(scale_array)(x0, scale1, n);
+            return -1;
+          }
           x_inv_new[i] = 1 / u1_new[i + 2];
         }
         f_oracle(u1_new, rnew, t0, v0, x0, x_inv_new, n, f_u_new, grad_f0_new,
@@ -621,6 +640,10 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
         phi_new = theta1 * gap_new +
                             theta2 * SCS(norm_2)(rx_new, u_dim) +
                             theta3 * SCS(norm_2)(rznl_new, m);
+        if (!isfinite(phi_new)) {
+          SCS(scale_array)(x0, scale1, n);
+          return -1;
+        }
         /* For j == 0 we determine the centering parameter */
         if (j == 0) {
           if (phi_new <= (1 - ALPHA_IPM * step_size) * phi) {
@@ -690,7 +713,25 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
             backtrack = false;
           }
         }
+        if (backtrack) {
+          ++bt_iter;
+          if (bt_iter >= MAX_BACKTRACK_IPM || !(step_size >= MIN_STEP_IPM)) {
+            if (j == 0) {
+              sigma = 1.0;
+              backtrack = false;
+            } else {
+              stalled = true;
+              break;
+            }
+          }
+        }
       }
+      if (stalled) {
+        break;
+      }
+    }
+    if (stalled) {
+      break;
     }
 
     /* update iterates */
@@ -699,13 +740,12 @@ scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
     memcpy(z, z_new, 3 * sizeof(*z));
     memcpy(s, s_new, 3 * sizeof(*s));
 #ifdef SPECTRAL_DEBUG
-    printf("%ld: %.7e, %.7e, %.7e, %f, %.3f \n", iter, gap, pres, dres, sigma,
-           step_size);
+    scs_printf("%d: %.7e, %.7e, %.7e, %f, %.3f \n", iter, gap, pres, dres,
+               sigma, step_size);
 #endif
   }
 
   /* unscale solution */
-  scale1 = 1 / scale1;
   SCS(scale_array)(x0, scale1, n);
   SCS(scale_array)(u1, scale1, u1_dim);
   stats->iter = iter;

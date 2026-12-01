@@ -4,6 +4,7 @@
 #include "scs_blas.h"
 #include "scs_types.h"
 #include "util.h" /* just for timer */
+#include "util_spectral_cones.h"
 
 /*
  * Spectral matrix cone projections, from "Projection onto Spectral Matrix
@@ -38,10 +39,6 @@ void BLAS(gesvd)(const char *jobu, const char *jobvt, const blas_int *m,
 #ifdef __cplusplus
 }
 #endif
-
-/* forward declaration from ell1_cone.c */
-scs_int ell1_cone_proj_sorted(scs_float t0, const scs_float *x0,
-                              scs_float *proj, scs_int n);
 
 /* X is of size m x n, stored column major. It is assumed that m >= n. */
 scs_int SCS(proj_nuclear_cone)(scs_float *tX, scs_int m, scs_int n,
@@ -79,15 +76,14 @@ scs_int SCS(proj_nuclear_cone)(scs_float *tX, scs_int m, scs_int n,
   BLAS(gesvd)("S", "A", &bm, &bn, X, &bm, s, u, &bm, vt, &bn, work, &lwork,
               &info);
   if (info != 0) {
-    printf("WARN: LAPACK gesvd error, info = %i\n", (int)info);
-    if (info < 0) {
-      return info;
-    }
+    scs_printf("WARN: LAPACK gesvd error in nuclear cone, info = %li\n",
+               (long)info);
+    return -1;
   }
 
   /* Project onto spectral *vector* cone */
   SPECTRAL_TIMING(SCS(timer) _timer; SCS(tic)(&_timer);)
-  status = ell1_cone_proj_sorted(tX[0], s, tX, n);
+  status = SCS(ell1_cone_proj_sorted)(tX[0], s, tX, n);
   SPECTRAL_TIMING(c->tot_time_vec_cone_proj += SCS(tocq)(&_timer);)
 
   if (status < 0) {

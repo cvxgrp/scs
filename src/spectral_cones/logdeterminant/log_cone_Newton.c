@@ -20,11 +20,13 @@
 #define LINESEARCH_RELATIVE_TOL 1e-14
 #define MIN_INIT_LOG_CONE 1
 #define MIN_DENOMINATOR 1e-14
-#define MIN_X 1e-17
-#define MIN_FLOAT MIN_X / 2
-#define MIN_V 1e-14
+#define MIN_X LOG_CONE_MIN_X
+#define MIN_FLOAT (MIN_X / 2)
+#define MIN_V LOG_CONE_MIN_V
 
 #define MAX_ITER_NEWTON 100
+#define MAX_BACKTRACK_NEWTON 200
+#define MIN_STEP_NEWTON 1e-16
 #define ALPHA_NEWTON 0.01
 #define BETA_NEWTON 0.8
 #define TOL_NEWTON 1e-12
@@ -45,9 +47,11 @@ static scs_float obj_val(const scs_float *u, scs_float t0, scs_float v0,
   scs_float obj;
   scs_int i;
 
-  assert(v > 0 && min_vec(x, n) > 0);
+  if (!(v > 0 && SCS(min_vec)(x, n) > 0)) {
+    return NAN;
+  }
 
-  sx = -(v * sum_log(x, n) - n * v * log(v));
+  sx = -(v * SCS(sum_log)(x, n) - n * v * log(v));
   obj = 0.5 * (sx - t0) * (sx - t0) + 0.5 * (v - v0) * (v - v0);
   for (i = 0; i < n; ++i) {
     obj += 0.5 * (x[i] - x0[i]) * (x[i] - x0[i]);
@@ -55,9 +59,9 @@ static scs_float obj_val(const scs_float *u, scs_float t0, scs_float v0,
   return obj;
 }
 
-scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
-                        scs_float *u, scs_int n, scs_float *workspace,
-                        Newton_stats *stats, bool *warm_start) {
+scs_int SCS(log_cone_Newton)(scs_float t0, scs_float v0, const scs_float *x0,
+                             scs_float *u, scs_int n, scs_float *workspace,
+                             Newton_stats *stats, bool *warm_start) {
   scs_float *t = u;
   scs_float *v = u + 1;
   scs_float *x = u + 2;
@@ -94,18 +98,19 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
   }
 
   /* if (t0, v0, x0) belongs to cone */
-  if ((v0 > 0 && is_x0_pos && -v0 * (sum_log(x0, n) - n * log(v0)) <= t0) ||
+  if ((v0 > 0 && is_x0_pos &&
+       -v0 * (SCS(sum_log)(x0, n) - n * log(v0)) <= t0) ||
       (v0 == 0 && ix_x0_non_neg && t0 >= 0)) {
     *t = t0;
     *v = v0;
     memcpy(x, x0, sizeof(*x0) * n);
     stats->iter = IN_CONE;
-    *warm_start = true;
+    *warm_start = (*v > MIN_V && SCS(min_vec)(x, n) > MIN_X);
     return 0;
   }
 
   /* if (t0, v0, x0) belongs to negative dual cone */
-  if (t0 < 0 && is_negative(x0, n)) {
+  if (t0 < 0 && SCS(is_negative)(x0, n)) {
     scs_float sum = -n;
     for (i = 0; i < n; ++i) {
       sum -= log(x0[i] / t0);
@@ -128,9 +133,9 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
   if (v0 <= 0 && t0 >= 0) {
     *t = t0;
     *v = 0;
-    non_neg_proj(x0, x, n);
+    SCS(non_neg_proj)(x0, x, n);
     stats->iter = ANALYTICAL_SOL;
-    *warm_start = true;
+    *warm_start = false;
     return 0;
   }
 
@@ -140,7 +145,7 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
    * otherwise it is assumed that 'proj' has already been
    * initialized / warmstarted.
    */
-  if (!(*warm_start)) {
+  if (!(*warm_start) || !(*v > MIN_V && SCS(min_vec)(x, n) > MIN_X)) {
     *v = (v0 > MIN_INIT_LOG_CONE) ? v0 : MIN_INIT_LOG_CONE;
 
     for (i = 0; i < n; ++i) {
@@ -149,6 +154,9 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
   }
 
   obj_old = obj_val(u + 1, t0, v0, x0, n);
+  if (!isfinite(obj_old)) {
+    return -1;
+  }
 
   /* parse workspace */
   grad = workspace;
@@ -156,7 +164,7 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
   w = d + n_plus_one;
   du = w + n_plus_one;
   temp1 = du + n_plus_one;
-  u_new = du + n_plus_one + 1;
+  u_new = temp1 + n_plus_one;
 
   num_grad_steps = 0;
   iter = 0;
@@ -192,8 +200,11 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
     }
 
     /* compute gradient and Hessian */
-    assert(*v > MIN_FLOAT && min_vec(x, n) > MIN_FLOAT);
-    temp0 = -sum_log(x, n) + n * log(*v);
+    if (!(*v > MIN_FLOAT && SCS(min_vec)(x, n) > MIN_FLOAT)) {
+      stats->iter = TERMINATE_DUE_TO_ZEROS;
+      return -1;
+    }
+    temp0 = -SCS(sum_log)(x, n) + n * log(*v);
     a = (*v) * temp0 - t0;
     c = temp0 + n;
 
@@ -204,8 +215,12 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
     av = a * (*v);
 
     for (i = 1; i < n + 1; ++i) {
-      scs_float x_inv = 1 / x[i - 1];
-      assert(x[i - 1] > 0);
+      scs_float x_inv;
+      if (!(x[i - 1] > 0)) {
+        stats->iter = TERMINATE_DUE_TO_ZEROS;
+        return -1;
+      }
+      x_inv = 1 / x[i - 1];
       grad[i] = -av * x_inv + x[i - 1] - x0[i - 1];
       d[i] = 1 + av * (x_inv * x_inv);
       w[i] = (*v) * x_inv;
@@ -223,14 +238,17 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
     nominator = 0;
     denominator = 1;
     for (i = 0; i < n + 1; ++i) {
-      assert(fabs(d[i]) > MIN_FLOAT);
+      if (!(fabs(d[i]) > MIN_FLOAT)) {
+        stats->iter = TERMINATE_DUE_TO_ZEROS;
+        return -1;
+      }
       du[i] = -grad[i] / d[i];
       nominator += w[i] * du[i];
       temp1[i] = w[i] / d[i];
       denominator += w[i] * temp1[i];
     }
 
-    if (fabs(denominator) < MIN_DENOMINATOR) {
+    if (!(fabs(denominator) >= MIN_DENOMINATOR)) {
       stats->iter = TERMINATE_DUE_TO_ZEROS;
       return -1;
     }
@@ -258,6 +276,9 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
         dirDer -= grad[i] * grad[i];
       }
     }
+    if (!isfinite(dirDer)) {
+      return -1;
+    }
 
     /* compute Newton decrement and check termination criteria */
     newton_decrement = -dirDer;
@@ -278,25 +299,40 @@ scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
      * backtracking line search. First two lines do
      * u_new = u + t * du;
      */
-    memcpy(u_new + 1, u + 1, n_plus_one * sizeof(*u));
-    SCS(add_scaled_array)(u_new + 1, du, n_plus_one, step_size);
-    new_obj = obj_val(u_new + 1, t0, v0, x0, n);
-    while ((1 - LINESEARCH_RELATIVE_TOL) * new_obj >
-           obj_old + ALPHA_NEWTON * step_size * dirDer) {
-      step_size *= BETA_NEWTON;
+    {
+      scs_int bt_iter = 0;
       memcpy(u_new + 1, u + 1, n_plus_one * sizeof(*u));
       SCS(add_scaled_array)(u_new + 1, du, n_plus_one, step_size);
       new_obj = obj_val(u_new + 1, t0, v0, x0, n);
+      while (!isfinite(new_obj) ||
+             (1 - LINESEARCH_RELATIVE_TOL) * new_obj >
+                 obj_old + ALPHA_NEWTON * step_size * dirDer) {
+        step_size *= BETA_NEWTON;
+        ++bt_iter;
+        if (bt_iter >= MAX_BACKTRACK_NEWTON ||
+            !(step_size >= MIN_STEP_NEWTON)) {
+          return -1;
+        }
+        memcpy(u_new + 1, u + 1, n_plus_one * sizeof(*u));
+        SCS(add_scaled_array)(u_new + 1, du, n_plus_one, step_size);
+        new_obj = obj_val(u_new + 1, t0, v0, x0, n);
+      }
     }
 
     obj_old = new_obj;
     memcpy(u + 1, u_new + 1, n_plus_one * sizeof(*u));
   }
 
-  assert(min_vec(x, n) > MIN_FLOAT && *v > MIN_FLOAT);
-  *t = -(*v) * (sum_log(x, n) - n * log(*v));
+  if (!(SCS(min_vec)(x, n) > MIN_FLOAT && *v > MIN_FLOAT)) {
+    stats->iter = TERMINATE_DUE_TO_ZEROS;
+    return -1;
+  }
+  *t = -(*v) * (SCS(sum_log)(x, n) - n * log(*v));
+  if (!isfinite(*t)) {
+    return -1;
+  }
 
-  *warm_start = true;
-  stats->iter = iter;
+  *warm_start = (*v > MIN_V && SCS(min_vec)(x, n) > MIN_X);
+  stats->iter = (int)iter;
   return 0;
 }
