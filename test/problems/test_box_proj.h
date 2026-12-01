@@ -241,3 +241,53 @@ static const char *test_box_proj_optimality(void) {
             nbad == 0);
   return 0;
 }
+
+/* Verify normalize_box_cone runs when scal == NULL (normalize = 0) so
+ * |bound| >= MAX_BOX_VAL still converts to +-INFINITY, that reset_cone_cache
+ * resets box_t_warm_start to 1.0, and that get_cone_header succeeds cleanly. */
+static const char *test_box_normalize_and_reset_cache(void) {
+  ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+  ScsConeWork *cw;
+  scs_float bl[] = {-1e20, -2.0};
+  scs_float bu[] = {1e20, 2.0};
+  scs_float x[] = {-3.0, -5.0, 0.0};
+  char *hdr;
+
+  k->bsize = 3;
+  k->bl = bl;
+  k->bu = bu;
+  cw = SCS(init_cone)(k, 3);
+  mu_assert("test_box_normalize_and_reset_cache: cone init failed", cw != 0);
+
+  hdr = SCS(get_cone_header)(k);
+  mu_assert("test_box_normalize_and_reset_cache: get_cone_header failed",
+            hdr != 0);
+  scs_free(hdr);
+
+  /* Call proj_dual_cone with scal == NULL (normalize = 0): bounds +-1e20 must
+   * convert to +-INFINITY and box_t_warm_start updates from 1.0. */
+  mu_assert("test_box_normalize_and_reset_cache: proj_dual_cone failed",
+            SCS(proj_dual_cone)(x, cw, SCS_NULL, SCS_NULL) == 0);
+  mu_assert("test_box_normalize_and_reset_cache: -1e20 not converted to -inf",
+            k->bl[0] == -INFINITY);
+  mu_assert("test_box_normalize_and_reset_cache: +1e20 not converted to +inf",
+            k->bu[0] == INFINITY);
+  mu_assert("test_box_normalize_and_reset_cache: finite bounds modified",
+            k->bl[1] == -2.0 && k->bu[1] == 2.0);
+  mu_assert("test_box_normalize_and_reset_cache: warm start did not move",
+            cw->box_t_warm_start != 1.0);
+
+  SCS(reset_cone_cache)(cw);
+  mu_assert("test_box_normalize_and_reset_cache: reset_cone_cache did not "
+            "reset box_t_warm_start",
+            cw->box_t_warm_start == 1.0);
+#ifdef SPECTRAL_TIMING_FLAG
+  mu_assert("test_box_normalize_and_reset_cache: spectral timing not reset",
+            cw->tot_time_mat_cone_proj == 0. &&
+                cw->tot_time_vec_cone_proj == 0.);
+#endif
+
+  SCS(finish_cone)(cw);
+  scs_free(k);
+  return 0;
+}

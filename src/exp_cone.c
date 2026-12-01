@@ -64,7 +64,11 @@ static void hfun_fd(const scs_float *v0, scs_float rho, scs_float *f,
 /* Binary search for the root of the hfun function */
 static scs_float root_search_binary(const scs_float *v0, scs_float xl,
                                     scs_float xu, scs_float x) {
+#ifdef SFLOAT
+  const scs_float EPS = 1e-6; /* looser tolerance for binary search */
+#else
   const scs_float EPS = 1e-12; /* looser tolerance for binary search */
+#endif
   const scs_int MAXITER = 40;
   scs_int i;
   scs_float x_plus = x, f;
@@ -97,34 +101,43 @@ static scs_float root_search_binary(const scs_float *v0, scs_float xl,
 /* Use damped Newton's method to find the root of the hfun function */
 static scs_float root_search_newton(const scs_float *v0, scs_float xl,
                                     scs_float xu, scs_float x) {
-  /* Paraameters taken from Friberg code. */
+  /* Parameters taken from Friberg code. */
+#ifdef SFLOAT
+  const scs_float EPS = 5e-7;
+  const scs_float DFTOL = 5e-6; /* ~pow(EPS, 6.0 / 7.0) */
+#else
   const scs_float EPS = 1e-15;
   const scs_float DFTOL = 1e-13; /* pow(EPS, 6.0 / 7.0) */
+#endif
   const scs_int MAXITER = 20;
   const scs_float LODAMP = 0.05;
   const scs_float HIDAMP = 0.95;
 
   scs_float x_plus, f, df;
-  scs_int i;
+  scs_int i, converged = 0;
 
   for (i = 0; i < MAXITER; i++) {
     hfun_fd(v0, x, &f, &df);
 
     if (ABS(f) <= EPS) { /* root found */
+      converged = 1;
       break;
     }
 
     /* Update bounds */
-    if (f < 0.0) {
-      xl = x;
-    } else {
-      xu = x;
+    if (!isnan(f)) {
+      if (f < 0.0) {
+        xl = x;
+      } else {
+        xu = x;
+      }
     }
 
     /* If bracket collapsed */
     if (xu <= xl) {
       xu = 0.5 * (xu + xl);
       xl = xu;
+      converged = 1;
       break;
     }
 
@@ -137,6 +150,7 @@ static scs_float root_search_newton(const scs_float *v0, scs_float xl,
     x_plus = x - f / df;
 
     if (ABS(x_plus - x) <= EPS * MAX(1.0, ABS(x_plus))) {
+      converged = 1;
       break;
     }
 
@@ -150,7 +164,7 @@ static scs_float root_search_newton(const scs_float *v0, scs_float xl,
     }
   }
 
-  if (i < MAXITER) { /* Newton's method converged */
+  if (converged) { /* Newton's method converged */
 #if VERBOSITY > 0
     scs_printf("Exp cone: Newton iters:%i, f:%.4e, df:%.4e\n", (int)i, f, df);
 #endif
@@ -371,10 +385,24 @@ static scs_float proj_sol_polar_exp_cone(const scs_float *v0, scs_float rho,
  * onto primal. Taken from algorithm in Friberg, 2021.
  */
 scs_float SCS(proj_pd_exp_cone)(scs_float *v0, scs_int primal) {
-  scs_float TOL = 1e-8; /* pow(1e-10, 2.0 / 3.0); */
-  scs_float xl, xh, pdist_sq, ddist_sq, err, rho, dist_hat_sq;
+#ifdef SFLOAT
+  const scs_float TOL = 1e-6;
+#else
+  const scs_float TOL = 1e-8; /* pow(1e-10, 2.0 / 3.0); */
+#endif
+  scs_float scale, xl, xh, pdist_sq, ddist_sq, err, rho, dist_hat_sq;
   scs_float vp[3], vd[3], v_hat[3];
   scs_int opt;
+
+  /* Projection onto a cone is positively homogeneous: scale to unit inf-norm
+   * so heuristic tolerances, brackets and Newton checks are scale-invariant. */
+  scale = MAX(ABS(v0[0]), MAX(ABS(v0[1]), ABS(v0[2])));
+  if (scale == 0.0) {
+    return 0.0;
+  }
+  v0[0] /= scale;
+  v0[1] /= scale;
+  v0[2] /= scale;
 
   if (!primal) {
     /* This routine actually projects onto primal and polar cones
@@ -400,42 +428,37 @@ scs_float SCS(proj_pd_exp_cone)(scs_float *v0, scs_int primal) {
   opt |= (MIN(pdist_sq, ddist_sq) <= TOL * TOL);
   opt |= (err <= TOL && SCS(dot)(vp, vd, 3) <= TOL);
 
-  if (opt) {
-    if (primal) {
-      _copy(v0, vp);
-      return SQRTF(pdist_sq);
-    }
-    /* Polar cone -> dual cone. */
-    v0[0] = -vd[0];
-    v0[1] = -vd[1];
-    v0[2] = -vd[2];
-    return SQRTF(ddist_sq);
-  }
+  if (!opt) {
+    exp_search_bracket(v0, pdist_sq, ddist_sq, &xl, &xh);
+    rho = root_search_newton(v0, xl, xh, 0.5 * (xl + xh));
 
-  exp_search_bracket(v0, pdist_sq, ddist_sq, &xl, &xh);
-  rho = root_search_newton(v0, xl, xh, 0.5 * (xl + xh));
+    if (primal) {
+      /* Primal cone projection. */
+      dist_hat_sq = proj_sol_primal_exp_cone(v0, rho, v_hat);
+      if (dist_hat_sq <= pdist_sq) {
+        _copy(vp, v_hat);
+        pdist_sq = dist_hat_sq;
+      }
+    } else {
+      /* Polar cone projection. */
+      dist_hat_sq = proj_sol_polar_exp_cone(v0, rho, v_hat);
+      if (dist_hat_sq <= ddist_sq) {
+        _copy(vd, v_hat);
+        ddist_sq = dist_hat_sq;
+      }
+    }
+  }
 
   if (primal) {
-    /* Primal cone projection. */
-    dist_hat_sq = proj_sol_primal_exp_cone(v0, rho, v_hat);
-    if (dist_hat_sq <= pdist_sq) {
-      _copy(vp, v_hat);
-      pdist_sq = dist_hat_sq;
-    }
-    _copy(v0, vp);
-    return SQRTF(pdist_sq);
-  }
-
-  /* Polar cone projection. */
-  dist_hat_sq = proj_sol_polar_exp_cone(v0, rho, v_hat);
-  if (dist_hat_sq <= ddist_sq) {
-    _copy(vd, v_hat);
-    ddist_sq = dist_hat_sq;
+    v0[0] = scale * vp[0];
+    v0[1] = scale * vp[1];
+    v0[2] = scale * vp[2];
+    return scale * SQRTF(pdist_sq);
   }
 
   /* Polar cone -> dual cone. */
-  v0[0] = -vd[0];
-  v0[1] = -vd[1];
-  v0[2] = -vd[2];
-  return SQRTF(ddist_sq);
+  v0[0] = -scale * vd[0];
+  v0[1] = -scale * vd[1];
+  v0[2] = -scale * vd[2];
+  return scale * SQRTF(ddist_sq);
 }

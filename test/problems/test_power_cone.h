@@ -546,3 +546,90 @@ static const char *test_power_cone_proj_tiny_component(void) {
   scs_free(k);
   return 0;
 }
+
+/*
+ * Closed-form projection onto power cones with boundary exponents a == 0.0 and
+ * a == 1.0 (both primal p = 0, 1 and dual p = -0, -1). Exercises inputs with
+ * zero and negative components that previously triggered 1/0 or 0/0 -> NaN.
+ */
+static const char *test_power_cone_boundary_exponents(void) {
+  scs_float ps[] = {1.0, 0.0, -1.0, -0.0};
+  scs_float vs[][3] = {
+      {2.0, 1.0, -1.5},   /* inside K_1 and K_0 */
+      {-2.0, -1.0, 1.5},  /* in polar K_1* and K_0* */
+      {1.0, -2.0, 3.0},   /* y < 0, x < |z| */
+      {-1.0, 2.0, 3.0},   /* x < 0, y < |z| */
+      {0.0, -1.0, 2.0},   /* x == 0, y < 0 */
+      {-1.0, 0.0, 2.0},   /* x < 0, y == 0 */
+      {0.0, 0.0, 1.0},    /* apex slice */
+      {1.0, 1.0, 0.0},    /* z == 0 */
+      {-3.0, 0.5, -1.0},  /* negative x, negative z */
+      {0.5, -3.0, -1.0},  /* negative y, negative z */
+  };
+  scs_int nvecs = (scs_int)(sizeof(vs) / sizeof(vs[0]));
+  scs_int pi, vi, j;
+  ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+  ScsConeWork *c;
+  scs_float tol = VERIFY_TOL(1e-12, 1e-6);
+
+  k->psize = 1;
+  for (pi = 0; pi < 4; ++pi) {
+    scs_float a = ABS(ps[pi]);
+    k->p = &(ps[pi]);
+    c = SCS(init_cone)(k, 3);
+    mu_assert("test_power_cone_boundary_exponents: init_cone failed", c != 0);
+    for (vi = 0; vi < nvecs; ++vi) {
+      scs_float v[3], t[3], ref[3], soc[2];
+      scs_float s, v0, alpha, err = 0.0;
+      for (j = 0; j < 3; ++j) {
+        v[j] = vs[vi][j];
+        t[j] = -v[j];
+      }
+      /* Compute P_K(v) = v + P_K*(-v) via proj_dual_cone (note K_0* = K_0 and
+       * K_1* = K_1, so primal and dual cones are identical). */
+      SCS(proj_dual_cone)(t, c, SCS_NULL, SCS_NULL);
+      for (j = 0; j < 3; ++j) {
+        t[j] += v[j];
+        mu_assert("test_power_cone_boundary_exponents: NaN or Inf in output",
+                  isfinite(t[j]));
+      }
+
+      /* Exact closed-form reference */
+      if (a == 1.0) {
+        ref[1] = MAX(v[1], 0.0);
+        soc[0] = v[0];
+        soc[1] = v[2];
+      } else {
+        ref[0] = MAX(v[0], 0.0);
+        soc[0] = v[1];
+        soc[1] = v[2];
+      }
+      v0 = soc[0];
+      s = ABS(soc[1]);
+      if (s <= -v0) {
+        soc[0] = 0.0;
+        soc[1] = 0.0;
+      } else if (s > v0) {
+        alpha = 0.5 * (s + v0);
+        soc[0] = alpha;
+        soc[1] *= alpha / s;
+      }
+      if (a == 1.0) {
+        ref[0] = soc[0];
+        ref[2] = soc[1];
+      } else {
+        ref[1] = soc[0];
+        ref[2] = soc[1];
+      }
+
+      for (j = 0; j < 3; ++j) {
+        err = MAX(err, ABS(t[j] - ref[j]));
+      }
+      mu_assert_less("test_power_cone_boundary_exponents: projection mismatch",
+                     err, tol);
+    }
+    SCS(finish_cone)(c);
+  }
+  scs_free(k);
+  return 0;
+}
