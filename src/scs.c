@@ -142,8 +142,8 @@ static scs_int solve_direct(ScsWork *w, scs_int iter);
 static void compute_rsk(ScsWork *w);
 static void update_dual_vars(ScsWork *w);
 static scs_int project_cones(ScsWork *w, const ScsCone *k, scs_int iter);
-static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
-                     scs_int iter);
+static scs_int finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
+                        scs_int iter);
 static scs_int all_finite(const scs_float *x, scs_int len);
 static void set_diag_r(ScsWork *w);
 static ScsWork *init_work(const ScsData *d, const ScsCone *k,
@@ -914,7 +914,9 @@ static void sety(const ScsWork *w, ScsSolution *sol) {
   if (!sol->y) {
     sol->y = (scs_float *)scs_calloc(w->d->m, sizeof(scs_float));
   }
-  memcpy(sol->y, &(w->u[w->d->n]), w->d->m * sizeof(scs_float));
+  if (sol->y) {
+    memcpy(sol->y, &(w->u[w->d->n]), w->d->m * sizeof(scs_float));
+  }
 }
 
 /* s is contained in rsk */
@@ -922,14 +924,18 @@ static void sets(const ScsWork *w, ScsSolution *sol) {
   if (!sol->s) {
     sol->s = (scs_float *)scs_calloc(w->d->m, sizeof(scs_float));
   }
-  memcpy(sol->s, &(w->rsk[w->d->n]), w->d->m * sizeof(scs_float));
+  if (sol->s) {
+    memcpy(sol->s, &(w->rsk[w->d->n]), w->d->m * sizeof(scs_float));
+  }
 }
 
 static void setx(const ScsWork *w, ScsSolution *sol) {
   if (!sol->x) {
     sol->x = (scs_float *)scs_calloc(w->d->n, sizeof(scs_float));
   }
-  memcpy(sol->x, w->u, w->d->n * sizeof(scs_float));
+  if (sol->x) {
+    memcpy(sol->x, w->u, w->d->n * sizeof(scs_float));
+  }
 }
 
 static void set_solved(const ScsWork *w, ScsSolution *sol, ScsInfo *info) {
@@ -1058,22 +1064,20 @@ static void set_unfinished(const ScsWork *w, ScsSolution *sol, ScsInfo *info) {
 }
 
 /* sets solutions, re-scales by inner prods if infeasible or unbounded */
-static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
-                     scs_int iter) {
-  scs_float nm_s, nm_y, sty;
+static scs_int finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
+                        scs_int iter) {
   setx(w, sol);
   sety(w, sol);
   sets(w, sol);
+  if (!sol->x || !sol->y || !sol->s) {
+    return -1;
+  }
   if (w->stgs->normalize) {
     SCS(un_normalize_sol)(w->scal, sol);
   }
   populate_residual_struct(w, iter);
   /* for the first CG solve of the next solve, before its first check */
   set_cg_tol_res(w);
-
-  nm_s = SCS(norm_inf)(sol->s, w->d->m);
-  nm_y = SCS(norm_inf)(sol->y, w->d->m);
-  sty = SCS(dot)(sol->s, sol->y, w->d->m);
 
   info->setup_time = w->setup_time;
   info->iter = iter;
@@ -1085,15 +1089,13 @@ static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
   info->rejected_accel_steps = w->rejected_accel_steps;
   info->accepted_accel_steps = w->accepted_accel_steps;
   set_info_aa_stats(info, w->accel);
-  info->comp_slack = ABS(sty);
+  info->comp_slack = NAN;
 #ifdef SPECTRAL_TIMING_FLAG
-  info->ave_time_matrix_cone_proj = w->cone_work->tot_time_mat_cone_proj / iter;
-  info->ave_time_vector_cone_proj = w->cone_work->tot_time_vec_cone_proj / iter;
+  info->ave_time_matrix_cone_proj =
+      iter > 0 ? w->cone_work->tot_time_mat_cone_proj / iter : 0.0;
+  info->ave_time_vector_cone_proj =
+      iter > 0 ? w->cone_work->tot_time_vec_cone_proj / iter : 0.0;
 #endif
-  if (info->comp_slack > 1e-5 * MAX(nm_s, nm_y)) {
-    scs_printf("WARNING - large complementary slackness residual: %f\n",
-               info->comp_slack);
-  }
   switch (info->status_val) {
   case SCS_SOLVED:
     set_solved(w, sol, info);
@@ -1110,6 +1112,19 @@ static void finalize(ScsWork *w, ScsSolution *sol, ScsInfo *info,
   default:
     scs_printf("ERROR: should not be in this state (2).\n");
   }
+  if ((info->status_val == SCS_SOLVED ||
+       info->status_val == SCS_SOLVED_INACCURATE) &&
+      sol->s && sol->y) {
+    scs_float nm_s = SCS(norm_inf)(sol->s, w->d->m);
+    scs_float nm_y = SCS(norm_inf)(sol->y, w->d->m);
+    scs_float sty = SCS(dot)(sol->s, sol->y, w->d->m);
+    info->comp_slack = ABS(sty);
+    if (info->comp_slack > 1e-5 * MAX(nm_s, nm_y)) {
+      scs_printf("WARNING - large complementary slackness residual: %f\n",
+                 info->comp_slack);
+    }
+  }
+  return 0;
 }
 
 /* ================ Workspace Init / Scale Updating ================== */
@@ -1185,7 +1200,6 @@ static ScsWork *init_work(const ScsData *d, const ScsCone *k,
   w->v = (scs_float *)scs_calloc(l, sizeof(scs_float));
   w->v_prev = (scs_float *)scs_calloc(l, sizeof(scs_float));
   w->rsk = (scs_float *)scs_calloc(l, sizeof(scs_float));
-  w->h = (scs_float *)scs_calloc((l - 1), sizeof(scs_float));
   w->g = (scs_float *)scs_calloc((l - 1), sizeof(scs_float));
   w->kkt_res = (scs_float *)scs_calloc((l - 1), sizeof(scs_float));
   w->kkt_corr = (scs_float *)scs_calloc((l - 1), sizeof(scs_float));
@@ -1231,7 +1245,7 @@ static ScsWork *init_work(const ScsData *d, const ScsCone *k,
     }
   }
 
-  if (!w->u || !w->u_t || !w->v || !w->v_prev || !w->rsk || !w->h || !w->g ||
+  if (!w->u || !w->u_t || !w->v || !w->v_prev || !w->rsk || !w->g ||
       !w->kkt_res || !w->kkt_corr ||
 #if INDIRECT == 0
       !w->refine_prev ||
@@ -1654,9 +1668,10 @@ static scs_int update_work_cache(ScsWork *w, GSolveFail *f) {
   if (scs_solve_lin_sys(w->p, w->g, SCS_NULL, CG_BEST_TOL, 0, &res0) != 0) {
     return g_solve_fail(f, "the linear solver returned an error", 0., -1.);
   }
-  /* checked entry by entry, since SCS(norm_inf) may skip a NaN entry (res0
-   * and the size below would then look finite). Steps from a g0 that is not
-   * finite cannot help: every solve spreads its NaN or Inf entries. */
+  /* checked entry by entry, since the norms res0 and the size below are
+   * taken with may skip a NaN entry (cuBLAS amax on the GPU, the MAX in
+   * kkt_terms_inf), and both would then look finite. Steps from a g0 that is
+   * not finite cannot help: every solve spreads its NaN or Inf entries. */
   if (!all_finite(w->g, nm)) {
     return g_solve_fail(f, "the solution is not finite (NaN or Inf)", 0.,
                         -1.);
@@ -1970,9 +1985,6 @@ static scs_int update_scale(ScsWork *w, const ScsCone *k, scs_int iter) {
   scs_float nm_ax_s_btau = SCALE_NORM(r->ax_s_btau, w->d->m);
 
   scs_int iters_since_last_update = iter - w->last_scale_update_iter;
-  if (w->scale_mults) {
-    set_den_floor(w);
-  }
   /* The scale is moved toward whichever residual is further behind, so each
    * sample is the log of a primal-to-dual ratio. Two ratios are blended.
    *
@@ -2048,6 +2060,9 @@ static scs_int update_scale(ScsWork *w, const ScsCone *k, scs_int iter) {
      * Rows of the zero, nonnegative and box cones are not shared, so for
      * them the two measures are the same. */
     scs_float change_max = 1.0;
+    /* the denominator floor row_rel_res reads, from the current iterate;
+     * nothing else reads it, so it is set only here, where it is used */
+    set_den_floor(w);
     for (i = 0; i < w->d->m; ++i) {
       log_g += log(row_rel_res(w, i));
     }
@@ -2176,6 +2191,9 @@ ScsWork *scs_init(const ScsData *d, const ScsCone *k, const ScsSettings *stgs) {
 
 scs_int scs_update(ScsWork *w, scs_float *b, scs_float *c) {
   SCS(timer) update_timer;
+  if (!w) {
+    return -1;
+  }
   SCS(tic)(&update_timer);
 
   if (b) {
@@ -2389,7 +2407,6 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
     /* Accelerate here so that last step always projection onto cone */
     /* this ensures the returned iterates always satisfy conic constraints */
     if (w->accel) {
-      SCS(tic)(&accel_timer);
       /* No AA step at the last iteration: its iterate is returned, and a
        * rejected step there could not wait for a vetted one (see the AA
        * safeguard below). This changes the run only when max_iters - 1 is a
@@ -2397,11 +2414,12 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
        * the default max_iters and interval 5). */
       if (i > 0 && i % w->stgs->acceleration_interval == 0 &&
           i + 1 < w->stgs->max_iters) {
+        SCS(tic)(&accel_timer);
         /* v overwritten with AA output here */
         w->aa_norm = aa_apply(w->v, w->v_prev, w->accel);
         aa_called = 1;
+        total_accel_time += SCS(tocq)(&accel_timer);
       }
-      total_accel_time += SCS(tocq)(&accel_timer);
     }
 
     if (i >= FEASIBLE_ITERS) {
@@ -2562,7 +2580,10 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
   }
 
   /* populate solution vectors (unnormalized) and info */
-  finalize(w, sol, info, i);
+  if (finalize(w, sol, info, i) != 0) {
+    return failure(w, w->d->m, w->d->n, sol, info, SCS_FAILED,
+                   "error allocating solution vectors", "failure");
+  }
 
   /* populate timings */
   info->solve_time = SCS(tocq)(&solve_timer);
@@ -2596,7 +2617,6 @@ void scs_finish(ScsWork *w) {
     scs_free(w->v);
     scs_free(w->v_prev);
     scs_free(w->rsk);
-    scs_free(w->h);
     scs_free(w->g);
     scs_free(w->kkt_res);
     scs_free(w->kkt_corr);
