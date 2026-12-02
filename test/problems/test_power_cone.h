@@ -549,8 +549,11 @@ static const char *test_power_cone_proj_tiny_component(void) {
 
 /*
  * Closed-form projection onto power cones with boundary exponents a == 0.0 and
- * a == 1.0 (both primal p = 0, 1 and dual p = -0, -1). Exercises inputs with
- * zero and negative components that previously triggered 1/0 or 0/0 -> NaN.
+ * a == 1.0 (both primal p = 0, 1 and dual p = -0, -1), on inputs with zero and
+ * negative components. These exponents used to go through the general root
+ * search, which gave no NaN here but was accurate only to about 2e-12; the
+ * closed form (a clamp and a 2D second-order-cone projection) is exact up to
+ * rounding, which is what the 1e-12 tolerance checks in double precision.
  */
 static const char *test_power_cone_boundary_exponents(void) {
   scs_float ps[] = {1.0, 0.0, -1.0, -0.0};

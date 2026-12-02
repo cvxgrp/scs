@@ -2129,8 +2129,7 @@ static scs_int proj_semi_definite_cone(scs_float *X, const scs_int n,
       scs_int jj, ii;
       scaled = 1;
       for (i = 0; i < n; ++i) {
-        scs_float rho_ii = rho[i * n - ((i - 1) * i) / 2];
-        w->gamma[i] = 1.0 / SQRTF(SQRTF(rho_ii));
+        w->gamma[i] = POWF(rho[i * n - ((i - 1) * i) / 2], -0.25);
       }
       for (jj = 0; jj < n; ++jj) {
         scs_float gj = w->gamma[jj];
@@ -2138,9 +2137,6 @@ static scs_int proj_semi_definite_cone(scs_float *X, const scs_int n,
         for (ii = jj; ii < n; ++ii) {
           col[ii - jj] *= w->gamma[ii] * gj;
         }
-      }
-      for (i = 0; i < n; ++i) {
-        w->gamma[i] = 1.0 / w->gamma[i];
       }
     }
   }
@@ -2208,7 +2204,7 @@ static scs_int proj_semi_definite_cone(scs_float *X, const scs_int n,
       scs_float gj = w->gamma[jj];
       scs_float *col = &(X[jj * n - ((jj - 1) * jj) / 2]);
       for (ii = jj; ii < n; ++ii) {
-        col[ii - jj] *= w->gamma[ii] * gj;
+        col[ii - jj] /= w->gamma[ii] * gj;
       }
     }
   }
@@ -3361,7 +3357,7 @@ static scs_int proj_cone(scs_float *x, const ScsCone *k, ScsConeWork *c,
 
   if (k->ep || k->ed) { /* doesn't use r_y */
 #ifdef _OPENMP
-#pragma omp parallel for if (k->ep + k->ed >= 64)
+#pragma omp parallel for
 #endif
     for (i = 0; i < k->ep + k->ed; ++i) {
       SCS(proj_pd_exp_cone)(&(x[count + 3 * i]), i < k->ep);
@@ -3516,15 +3512,20 @@ ScsConeWork *SCS(init_cone)(ScsCone *k, scs_int m) {
 
 /* Discard inner-solver state that was cached under a previous metric.
  *
- * The standard cones project in closed form, so their projections are a
- * function of the point and the current metric alone. The spectral cones
- * are not: proj_logdet_cone runs a Newton/IPM inner solve and warm-starts
- * Newton from the projection it produced on the previous outer iteration.
- * That saved iterate belongs to the metric that produced it -- once diag_r
- * changes, the point being projected jumps, and the stale iterate is no
- * longer a good (nor necessarily a domain-interior) starting point. So
- * callers must invalidate it whenever the metric changes, and whenever a
- * new solve begins.
+ * The standard cones need nothing here. They keep no state between
+ * projections, except the box cone, whose search for t starts from the
+ * previous projection's t (box_t_warm_start). That search reaches the same
+ * t* from any start, up to rounding, so box_t_warm_start is deliberately not
+ * reset here: a reset would fix nothing and would move box-cone iterates at
+ * rounding level.
+ *
+ * The spectral cones are different: proj_logdet_cone runs a Newton/IPM inner
+ * solve and warm-starts Newton from the projection it produced on the
+ * previous outer iteration. That saved iterate belongs to the metric that
+ * produced it -- once diag_r changes, the point being projected jumps, and
+ * the stale iterate is no longer a good (nor necessarily a domain-interior)
+ * starting point. So callers must invalidate it whenever the metric changes,
+ * and whenever a new solve begins.
  *
  * Clearing the flags is a complete invalidation: saved_log_projs is read
  * only where the matching flag is set, log_cone_Newton writes every
@@ -3535,13 +3536,12 @@ ScsConeWork *SCS(init_cone)(ScsCone *k, scs_int m) {
  * which is why this is safe to call unconditionally.
  */
 void SCS(reset_cone_cache)(ScsConeWork *c) {
-  if (!c)
-    return;
-  c->box_t_warm_start = 1.0;
 #ifdef USE_SPECTRAL_CONES
-  if (c->k && c->log_cone_warmstarts && c->k->dsize > 0) {
+  if (c && c->k && c->log_cone_warmstarts && c->k->dsize > 0) {
     memset(c->log_cone_warmstarts, 0, c->k->dsize * sizeof(bool));
   }
+#else
+  (void)c;
 #endif
 }
 

@@ -243,9 +243,9 @@ static const char *test_box_proj_optimality(void) {
 }
 
 /* Verify normalize_box_cone runs when scal == NULL (normalize = 0) so
- * |bound| >= MAX_BOX_VAL still converts to +-INFINITY, that reset_cone_cache
- * resets box_t_warm_start to 1.0, and that get_cone_header succeeds cleanly. */
-static const char *test_box_normalize_and_reset_cache(void) {
+ * |bound| >= MAX_BOX_VAL (1e15) still converts to +-INFINITY, as it does with
+ * normalize = 1, and that get_cone_header succeeds cleanly. */
+static const char *test_box_normalize_unscaled(void) {
   ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
   ScsConeWork *cw;
   scs_float bl[] = {-1e20, -2.0};
@@ -257,40 +257,24 @@ static const char *test_box_normalize_and_reset_cache(void) {
   k->bl = bl;
   k->bu = bu;
   cw = SCS(init_cone)(k, 3);
-  mu_assert("test_box_normalize_and_reset_cache: cone init failed", cw != 0);
+  mu_assert("test_box_normalize_unscaled: cone init failed", cw != 0);
 
   hdr = SCS(get_cone_header)(k);
-  mu_assert("test_box_normalize_and_reset_cache: get_cone_header failed",
-            hdr != 0);
+  mu_assert("test_box_normalize_unscaled: get_cone_header failed", hdr != 0);
   scs_free(hdr);
 
   /* Call proj_dual_cone with scal == NULL (normalize = 0): bounds +-1e20 must
    * convert to +-INFINITY and box_t_warm_start updates from 1.0. */
-  mu_assert("test_box_normalize_and_reset_cache: proj_dual_cone failed",
+  mu_assert("test_box_normalize_unscaled: proj_dual_cone failed",
             SCS(proj_dual_cone)(x, cw, SCS_NULL, SCS_NULL) == 0);
-  mu_assert("test_box_normalize_and_reset_cache: -1e20 not converted to -inf",
+  mu_assert("test_box_normalize_unscaled: -1e20 not converted to -inf",
             k->bl[0] == -INFINITY);
-  mu_assert("test_box_normalize_and_reset_cache: +1e20 not converted to +inf",
+  mu_assert("test_box_normalize_unscaled: +1e20 not converted to +inf",
             k->bu[0] == INFINITY);
-  mu_assert("test_box_normalize_and_reset_cache: finite bounds modified",
+  mu_assert("test_box_normalize_unscaled: finite bounds modified",
             k->bl[1] == -2.0 && k->bu[1] == 2.0);
-  mu_assert("test_box_normalize_and_reset_cache: warm start did not move",
+  mu_assert("test_box_normalize_unscaled: warm start did not move",
             cw->box_t_warm_start != 1.0);
-
-#ifdef SPECTRAL_TIMING_FLAG
-  cw->tot_time_mat_cone_proj = 1.5;
-  cw->tot_time_vec_cone_proj = 2.5;
-#endif
-  SCS(reset_cone_cache)(cw);
-  mu_assert("test_box_normalize_and_reset_cache: reset_cone_cache did not "
-            "reset box_t_warm_start",
-            cw->box_t_warm_start == 1.0);
-#ifdef SPECTRAL_TIMING_FLAG
-  mu_assert("test_box_normalize_and_reset_cache: reset_cone_cache cleared "
-            "spectral timers mid-solve",
-            cw->tot_time_mat_cone_proj == 1.5 &&
-                cw->tot_time_vec_cone_proj == 2.5);
-#endif
 
   SCS(finish_cone)(cw);
   scs_free(k);

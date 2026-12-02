@@ -274,7 +274,7 @@ static void all_tests(void) {
   mu_run_test(test_box_t_weight_stop);
   mu_run_test(test_box_proj_kink_trap);
   mu_run_test(test_box_proj_optimality);
-  mu_run_test(test_box_normalize_and_reset_cache);
+  mu_run_test(test_box_normalize_unscaled);
   mu_run_test(test_psd_n1);
   mu_run_test(test_solved_inaccurate);
   mu_run_test(test_infeasible_inaccurate);
