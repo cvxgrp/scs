@@ -453,14 +453,13 @@ static scs_int svec_idx(scs_int i, scs_int j, scs_int n) {
  * The fitted delta_i are clamped so every product w_ij stays within
  * [DIAG_SCALE_MULT_MIN, DIAG_SCALE_MULT_MAX], preserving rank-one
  * structure (clamping products directly would break it). */
-static void fit_psd_block_weights(scs_float *vec, scs_int n) {
+static void fit_psd_block_weights(scs_float *vec, scs_int n, scs_float *ell) {
   scs_int i, j;
   scs_float alpha = (scs_float)(n + 2);
   scs_float rhs_sum = 0., corr, li;
   scs_float lo = SQRTF(DIAG_SCALE_MULT_MIN), hi = SQRTF(DIAG_SCALE_MULT_MAX);
-  scs_float *ell = (scs_float *)scs_calloc(n, sizeof(scs_float));
-  if (!ell) {
-    return; /* leave the block as it is */
+  for (i = 0; i < n; ++i) {
+    ell[i] = 0.;
   }
   /* Floor entries relative to the block max: (near-)zero rows carry no
    * information about the block's scale structure (e.g. unconstrained
@@ -504,7 +503,6 @@ static void fit_psd_block_weights(scs_float *vec, scs_int n) {
       vec[svec_idx(i, j, n)] = ell[i] * ell[j];
     }
   }
-  scs_free(ell);
 }
 
 /* The function f aggregates the entries within each cone. With
@@ -521,11 +519,17 @@ void SCS(enforce_cone_boundaries)(const ScsConeWork *c, scs_float *vec,
   scs_int i, j, delta;
   scs_int count = c->cone_boundaries[0];
   scs_float wrk;
+  scs_float *ell = SCS_NULL;
+#ifdef USE_LAPACK
+  if (c->psd_tw) {
+    ell = c->psd_tw[0].gamma;
+  }
+#endif
   for (i = 1; i < c->cone_boundaries_len; ++i) {
     delta = c->cone_boundaries[i];
-    if (psd_rank1 && c->cone_boundaries_psd_n &&
+    if (psd_rank1 && ell && c->cone_boundaries_psd_n &&
         c->cone_boundaries_psd_n[i] > 1) {
-      fit_psd_block_weights(&(vec[count]), c->cone_boundaries_psd_n[i]);
+      fit_psd_block_weights(&(vec[count]), c->cone_boundaries_psd_n[i], ell);
     } else {
       wrk = f(&(vec[count]), delta);
       for (j = count; j < count + delta; ++j) {
@@ -541,7 +545,7 @@ void SCS(enforce_cone_boundaries)(const ScsConeWork *c, scs_float *vec,
  * cone boundaries, boundaries[0] is starting index for cones of size strictly
  * larger than 1, boundaries malloc-ed here so should be freed.
  */
-void set_cone_boundaries(const ScsCone *k, ScsConeWork *c) {
+static scs_int set_cone_boundaries(const ScsCone *k, ScsConeWork *c) {
   scs_int i, count = 0;
 #ifdef USE_SPECTRAL_CONES
   scs_int total_cones = k->qsize + k->ssize + k->cssize + k->ed + k->ep +
@@ -553,6 +557,13 @@ void set_cone_boundaries(const ScsCone *k, ScsConeWork *c) {
 #endif
   scs_int *b = (scs_int *)scs_calloc(total_cones + 1, sizeof(scs_int));
   scs_int *psd_n = (scs_int *)scs_calloc(total_cones + 1, sizeof(scs_int));
+  if (!b || !psd_n) {
+    if (b)
+      scs_free(b);
+    if (psd_n)
+      scs_free(psd_n);
+    return -1;
+  }
 
   /* Cones that can be scaled independently */
   b[count++] = k->z + k->l + k->bsize;
@@ -583,6 +594,7 @@ void set_cone_boundaries(const ScsCone *k, ScsConeWork *c) {
   c->cone_boundaries = b;
   c->cone_boundaries_len = total_cones + 1;
   c->cone_boundaries_psd_n = psd_n;
+  return 0;
 }
 
 static scs_int get_full_cone_dims(const ScsCone *k) {
@@ -639,49 +651,51 @@ static void format_cone_header(const ScsCone *k, char *buf, size_t *len) {
 
   append_to_header(buf, len, "cones: ");
   if (k->z) {
-    sprintf(line, "\t  z: primal zero / dual free vars: %li\n", (long)k->z);
+    snprintf(line, sizeof(line), "\t  z: primal zero / dual free vars: %li\n",
+             (long)k->z);
     append_to_header(buf, len, line);
   }
   if (k->l) {
-    sprintf(line, "\t  l: linear vars: %li\n", (long)k->l);
+    snprintf(line, sizeof(line), "\t  l: linear vars: %li\n", (long)k->l);
     append_to_header(buf, len, line);
   }
   if (k->bsize) {
-    sprintf(line, "\t  b: box cone vars: %li\n", (long)k->bsize);
+    snprintf(line, sizeof(line), "\t  b: box cone vars: %li\n",
+             (long)k->bsize);
     append_to_header(buf, len, line);
   }
   if (k->qsize) {
     count = 0;
     for (i = 0; i < k->qsize; ++i)
       count += k->q[i];
-    sprintf(line, "\t  q: soc vars: %li, qsize: %li\n", (long)count,
-            (long)k->qsize);
+    snprintf(line, sizeof(line), "\t  q: soc vars: %li, qsize: %li\n",
+             (long)count, (long)k->qsize);
     append_to_header(buf, len, line);
   }
   if (k->ssize) {
     count = 0;
     for (i = 0; i < k->ssize; ++i)
       count += get_sd_cone_size(k->s[i]);
-    sprintf(line, "\t  s: psd vars: %li, ssize: %li\n", (long)count,
-            (long)k->ssize);
+    snprintf(line, sizeof(line), "\t  s: psd vars: %li, ssize: %li\n",
+             (long)count, (long)k->ssize);
     append_to_header(buf, len, line);
   }
   if (k->cssize) {
     count = 0;
     for (i = 0; i < k->cssize; ++i)
       count += get_csd_cone_size(k->cs[i]);
-    sprintf(line, "\t  cs: complex psd vars: %li, cssize: %li\n", (long)count,
-            (long)k->cssize);
+    snprintf(line, sizeof(line), "\t  cs: complex psd vars: %li, cssize: %li\n",
+             (long)count, (long)k->cssize);
     append_to_header(buf, len, line);
   }
   if (k->ep || k->ed) {
-    sprintf(line, "\t  e: exp vars: %li, dual exp vars: %li\n",
-            (long)(3 * k->ep), (long)(3 * k->ed));
+    snprintf(line, sizeof(line), "\t  e: exp vars: %li, dual exp vars: %li\n",
+             (long)(3 * k->ep), (long)(3 * k->ed));
     append_to_header(buf, len, line);
   }
   if (k->psize) {
-    sprintf(line, "\t  p: primal + dual power vars: %li\n",
-            (long)(3 * k->psize));
+    snprintf(line, sizeof(line), "\t  p: primal + dual power vars: %li\n",
+             (long)(3 * k->psize));
     append_to_header(buf, len, line);
   }
 #ifdef USE_SPECTRAL_CONES
@@ -690,8 +704,8 @@ static void format_cone_header(const ScsCone *k, char *buf, size_t *len) {
     for (i = 0; i < k->dsize; i++) {
       log_vars += get_sd_cone_size(k->d[i]) + 2;
     }
-    sprintf(line, "\t  d: logdet vars: %li, dsize: %li\n", (long)log_vars,
-            (long)k->dsize);
+    snprintf(line, sizeof(line), "\t  d: logdet vars: %li, dsize: %li\n",
+             (long)log_vars, (long)k->dsize);
     append_to_header(buf, len, line);
   }
   nuc_vars = 0;
@@ -699,8 +713,8 @@ static void format_cone_header(const ScsCone *k, char *buf, size_t *len) {
     for (i = 0; i < k->nucsize; i++) {
       nuc_vars += k->nuc_m[i] * k->nuc_n[i] + 1;
     }
-    sprintf(line, "\t  nuc: nuclear vars: %li, nucsize: %li\n",
-            (long)nuc_vars, (long)k->nucsize);
+    snprintf(line, sizeof(line), "\t  nuc: nuclear vars: %li, nucsize: %li\n",
+             (long)nuc_vars, (long)k->nucsize);
     append_to_header(buf, len, line);
   }
   ell1_vars = 0;
@@ -708,8 +722,8 @@ static void format_cone_header(const ScsCone *k, char *buf, size_t *len) {
     for (i = 0; i < k->ell1_size; ++i) {
       ell1_vars += k->ell1[i] + 1;
     }
-    sprintf(line, "\t  ell1: ell1 vars: %li, ell1_size: %li\n",
-            (long)ell1_vars, (long)k->ell1_size);
+    snprintf(line, sizeof(line), "\t  ell1: ell1 vars: %li, ell1_size: %li\n",
+             (long)ell1_vars, (long)k->ell1_size);
     append_to_header(buf, len, line);
   }
   sl_vars = 0;
@@ -717,8 +731,8 @@ static void format_cone_header(const ScsCone *k, char *buf, size_t *len) {
     for (i = 0; i < k->sl_size; ++i) {
       sl_vars += get_sd_cone_size(k->sl_n[i]) + 1;
     }
-    sprintf(line, "\t  sl: sl vars: %li, sl_size: %li\n", (long)sl_vars,
-            (long)k->sl_size);
+    snprintf(line, sizeof(line), "\t  sl: sl vars: %li, sl_size: %li\n",
+             (long)sl_vars, (long)k->sl_size);
     append_to_header(buf, len, line);
   }
 #endif
@@ -1787,7 +1801,7 @@ static scs_int query_psd_block_sizes(ScsPsdWork *w, blas_int n, scs_int cplx,
  * workspace 0 does), or 0: it then gets the buffers of that size and the
  * work array of the size those projections pass to syev (c->lwork_syev). */
 static scs_int set_up_psd_work(ScsConeWork *c, const ScsCone *k, scs_int t,
-                               blas_int n_spec) {
+                               blas_int n_spec, blas_int min_gamma_n) {
   ScsPsdWork *w = &(c->psd_tw[t]);
   /* the last query, real and complex */
   ScsPsdLapackSizes last[2] = {{0, 0, 0}, {0, 0, 0}};
@@ -1808,8 +1822,8 @@ static scs_int set_up_psd_work(ScsConeWork *c, const ScsCone *k, scs_int t,
   /* a block of size 1 is a clamp and needs no buffer */
   nr = nr > 1 ? nr : 0;
   nc = nc > 1 ? nc : 0;
-  if (alloc_psd_bufs(w, MAX(MAX(MAX(nr, nc), n_spec), 1), MAX(nr, n_spec), nc,
-                     n_spec) < 0)
+  if (alloc_psd_bufs(w, MAX(MAX(MAX(MAX(nr, nc), n_spec), min_gamma_n), 1),
+                     MAX(nr, n_spec), nc, n_spec) < 0)
     return -1;
   for (j = j0; j < j1; ++j) {
     scs_int b = c->psd_blk[j], cplx = b >= k->ssize;
@@ -1865,14 +1879,17 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
 #ifdef USE_LAPACK
   scs_int t;
   /* the largest logdet or sum-of-largest-eigenvalues cone, which workspace 0
-   * serves too (0 without one) */
-  blas_int n_spec = 0;
+   * serves too (0 without one), and largest real PSD block (> 1) for gamma */
+  blas_int n_spec = 0, max_real_psd_n = 0;
 
   /* Fail before any allocation or LAPACK call if a PSD block's work arrays
    * do not fit in a blas_int */
   for (i = 0; i < k->ssize; ++i) {
-    if (k->s[i] > 1 && !psd_block_fits(k->s[i], 0))
-      return -1;
+    if (k->s[i] > 1) {
+      if (!psd_block_fits(k->s[i], 0))
+        return -1;
+      max_real_psd_n = MAX(max_real_psd_n, (blas_int)k->s[i]);
+    }
   }
   for (i = 0; i < k->cssize; ++i) {
     if (k->cs[i] > 1 && !psd_block_fits(k->cs[i], 1))
@@ -1888,8 +1905,6 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
   blas_int n_logdet_total = 0;
   blas_int n_max_sl = 1;
 
-  c->log_cone_warmstarts = (bool *)scs_calloc(k->dsize, sizeof(bool));
-
   /* Spectral Dimensions */
   for (i = 0; i < k->sl_size; ++i)
     n_max_sl = MAX(n_max_sl, (blas_int)k->sl_n[i]);
@@ -1900,17 +1915,18 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
 
   /* Logdet Allocation */
   if (k->dsize > 0) {
-    c->work_logdet =
-        (scs_float *)scs_calloc(22 * n_max_logdet + 122, sizeof(scs_float));
-    c->saved_log_projs = (scs_float *)scs_calloc(2 * k->dsize + n_logdet_total,
-                                                 sizeof(scs_float));
-    if (!c->work_logdet || !c->saved_log_projs)
+    c->log_cone_warmstarts = (bool *)scs_calloc(k->dsize, sizeof(bool));
+    c->work_logdet = (scs_float *)scs_calloc(
+        (size_t)22 * n_max_logdet + 122, sizeof(scs_float));
+    c->saved_log_projs = (scs_float *)scs_calloc(
+        (size_t)2 * k->dsize + n_logdet_total, sizeof(scs_float));
+    if (!c->log_cone_warmstarts || !c->work_logdet || !c->saved_log_projs)
       return -1;
   }
   /* Sum Largest Allocation */
   if (k->sl_size > 0) {
-    c->work_sum_of_largest =
-        (scs_float *)scs_calloc(n_max_sl * n_max_sl, sizeof(scs_float));
+    c->work_sum_of_largest = (scs_float *)scs_calloc(
+        (size_t)n_max_sl * n_max_sl, sizeof(scs_float));
     if (!c->work_sum_of_largest)
       return -1;
   }
@@ -1932,7 +1948,8 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
   if (!c->psd_tw || !c->psd_lsz)
     return -1;
   for (t = 0; t < MAX(c->psd_nthreads, 1); ++t) {
-    if (set_up_psd_work(c, k, t, t == 0 ? n_spec : 0) < 0)
+    if (set_up_psd_work(c, k, t, t == 0 ? n_spec : 0,
+                        t == 0 ? max_real_psd_n : 0) < 0)
       return -1;
   }
 
@@ -1946,8 +1963,10 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
     }
 
     c->s_nuc = (scs_float *)scs_calloc(n_max_n, sizeof(scs_float));
-    c->u_nuc = (scs_float *)scs_calloc(m_max * n_max_n, sizeof(scs_float));
-    c->vt_nuc = (scs_float *)scs_calloc(n_max_n * n_max_n, sizeof(scs_float));
+    c->u_nuc = (scs_float *)scs_calloc((size_t)m_max * n_max_n,
+                                       sizeof(scs_float));
+    c->vt_nuc = (scs_float *)scs_calloc((size_t)n_max_n * n_max_n,
+                                        sizeof(scs_float));
     if (!c->s_nuc || !c->u_nuc || !c->vt_nuc)
       return -1;
 
@@ -3012,14 +3031,36 @@ static scs_float pow_calc_x(scs_float r, scs_float xh, scs_float rh,
 }
 
 static void proj_power_cone(scs_float *v, scs_float a) {
-  scs_float xh = v[0], yh = v[1], rh = ABS(v[2]);
-  scs_float x = 0.0, y = 0.0, r, lo, hi;
+  scs_float xh, yh, rh, x = 0.0, y = 0.0, r, lo, hi;
   scs_float f_lo, f_hi; /* f at the bracket ends, for regula falsi */
   scs_float phi0; /* phi(0) = phi(rh) = max(xh, 0)^a * max(yh, 0)^(1-a) */
+  scs_float nrm;
+  scs_int i, side = 0;
+
+  /* Boundary exponents: K_1 = {x >= |z|, y >= 0}, K_0 = {x >= 0, y >= |z|}. */
+  if (a == 1.0) {
+    scs_float u[2] = {v[0], v[2]};
+    v[1] = MAX(v[1], 0.0);
+    proj_soc(u, 2);
+    v[0] = u[0];
+    v[2] = u[1];
+    return;
+  }
+  if (a == 0.0) {
+    scs_float u[2] = {v[1], v[2]};
+    v[0] = MAX(v[0], 0.0);
+    proj_soc(u, 2);
+    v[1] = u[0];
+    v[2] = u[1];
+    return;
+  }
+
+  xh = v[0];
+  yh = v[1];
+  rh = ABS(v[2]);
   /* Projection onto a cone is positively homogeneous, so work on v scaled
    * to unit inf-norm; this makes the tolerances below relative to |v|. */
-  scs_float nrm = MAX(MAX(ABS(xh), ABS(yh)), rh);
-  scs_int i, side = 0;
+  nrm = MAX(MAX(ABS(xh), ABS(yh)), rh);
 
   if (nrm <= 0)
     return;
@@ -3415,8 +3456,15 @@ ScsConeWork *SCS(init_cone)(ScsCone *k, scs_int m) {
   c->m = m;
   c->scaled_cones = 0;
 
-  set_cone_boundaries(k, c);
-  c->s = (scs_float *)scs_calloc(m, sizeof(scs_float));
+  if (set_cone_boundaries(k, c) < 0) {
+    SCS(finish_cone)(c);
+    return SCS_NULL;
+  }
+  c->s = (scs_float *)scs_calloc(MAX(m, 1), sizeof(scs_float));
+  if (!c->s) {
+    SCS(finish_cone)(c);
+    return SCS_NULL;
+  }
 
   /* Preallocate workspace for box cone reciprocal metric */
   if (k->bsize > 1) {
@@ -3424,7 +3472,7 @@ ScsConeWork *SCS(init_cone)(ScsCone *k, scs_int m) {
         (scs_float *)scs_calloc(k->bsize - 1, sizeof(scs_float));
     /* kinks of g for the box projection's sort (A1), at most two per row;
      * A2 keeps the rows' states in the same space */
-    c->box_kinks = scs_calloc(2 * (k->bsize - 1), sizeof(BoxKink));
+    c->box_kinks = scs_calloc((size_t)2 * (k->bsize - 1), sizeof(BoxKink));
     if (!c->r_box_inv || !c->box_kinks) {
       SCS(finish_cone)(c);
       return SCS_NULL;
@@ -3464,15 +3512,20 @@ ScsConeWork *SCS(init_cone)(ScsCone *k, scs_int m) {
 
 /* Discard inner-solver state that was cached under a previous metric.
  *
- * The standard cones project in closed form, so their projections are a
- * function of the point and the current metric alone. The spectral cones
- * are not: proj_logdet_cone runs a Newton/IPM inner solve and warm-starts
- * Newton from the projection it produced on the previous outer iteration.
- * That saved iterate belongs to the metric that produced it -- once diag_r
- * changes, the point being projected jumps, and the stale iterate is no
- * longer a good (nor necessarily a domain-interior) starting point. So
- * callers must invalidate it whenever the metric changes, and whenever a
- * new solve begins.
+ * The standard cones need nothing here. They keep no state between
+ * projections, except the box cone, whose search for t starts from the
+ * previous projection's t (box_t_warm_start). That search reaches the same
+ * t* from any start, up to rounding, so box_t_warm_start is deliberately not
+ * reset here: a reset would fix nothing and would move box-cone iterates at
+ * rounding level.
+ *
+ * The spectral cones are different: proj_logdet_cone runs a Newton/IPM inner
+ * solve and warm-starts Newton from the projection it produced on the
+ * previous outer iteration. That saved iterate belongs to the metric that
+ * produced it -- once diag_r changes, the point being projected jumps, and
+ * the stale iterate is no longer a good (nor necessarily a domain-interior)
+ * starting point. So callers must invalidate it whenever the metric changes,
+ * and whenever a new solve begins.
  *
  * Clearing the flags is a complete invalidation: saved_log_projs is read
  * only where the matching flag is set, log_cone_Newton writes every
@@ -3513,8 +3566,8 @@ scs_int SCS(proj_dual_cone)(scs_float *x, ScsConeWork *c,
     /* Normalize box cone if applicable */
     if (k->bsize && k->bu && k->bl) {
       c->box_t_warm_start = 1.;
-      if (scal)
-        normalize_box_cone(k, &(scal->D[k->z + k->l]), k->bsize);
+      normalize_box_cone(k, scal ? &(scal->D[k->z + k->l]) : SCS_NULL,
+                         k->bsize);
     }
     c->scaled_cones = 1;
   }

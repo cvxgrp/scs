@@ -59,7 +59,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 136
+#define MU_TOTAL_TESTS 140
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -85,6 +85,7 @@ _SKIP(issue_531_proj)
 _SKIP(issue_531)
 _SKIP(sd_and_complex_sd)
 _SKIP(test_psd_metric)
+_SKIP(test_psd_metric_parallel_gamma_and_fallback)
 _SKIP(test_psd_parallel)
 _SKIP(test_psd_parallel_solve)
 _SKIP(test_psd_serial_hold)
@@ -211,6 +212,7 @@ static void all_tests(void) {
   mu_run_test(complex_PSD);
   mu_run_test(sd_and_complex_sd);
   mu_run_test(test_psd_metric);
+  mu_run_test(test_psd_metric_parallel_gamma_and_fallback);
   mu_run_test(issue_531_proj);
   mu_run_test(issue_531);
   mu_run_test(test_psd_parallel);
@@ -250,6 +252,7 @@ static void all_tests(void) {
   mu_run_test(bench_dualc1);
   mu_run_test(bench_gouldqp2);
   mu_run_test(test_exp_cone);
+  mu_run_test(test_exp_cone_scale_and_fallback);
   mu_run_test(test_dual_exp_cone);
   mu_run_test(test_power_cone);
   mu_run_test(test_power_cone_p09);
@@ -258,6 +261,7 @@ static void all_tests(void) {
   mu_run_test(test_power_cone_infeasible);
   mu_run_test(test_power_cone_small_scale);
   mu_run_test(test_power_cone_proj_tiny_component);
+  mu_run_test(test_power_cone_boundary_exponents);
   mu_run_test(test_soc_size1);
   mu_run_test(test_soc_size2);
   mu_run_test(test_soc_size3);
@@ -270,6 +274,7 @@ static void all_tests(void) {
   mu_run_test(test_box_t_weight_stop);
   mu_run_test(test_box_proj_kink_trap);
   mu_run_test(test_box_proj_optimality);
+  mu_run_test(test_box_normalize_unscaled);
   mu_run_test(test_psd_n1);
   mu_run_test(test_solved_inaccurate);
   mu_run_test(test_infeasible_inaccurate);

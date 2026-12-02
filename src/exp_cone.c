@@ -97,7 +97,7 @@ static scs_float root_search_binary(const scs_float *v0, scs_float xl,
 /* Use damped Newton's method to find the root of the hfun function */
 static scs_float root_search_newton(const scs_float *v0, scs_float xl,
                                     scs_float xu, scs_float x) {
-  /* Paraameters taken from Friberg code. */
+  /* Parameters taken from Friberg code. */
   const scs_float EPS = 1e-15;
   const scs_float DFTOL = 1e-13; /* pow(EPS, 6.0 / 7.0) */
   const scs_int MAXITER = 20;
@@ -105,26 +105,30 @@ static scs_float root_search_newton(const scs_float *v0, scs_float xl,
   const scs_float HIDAMP = 0.95;
 
   scs_float x_plus, f, df;
-  scs_int i;
+  scs_int i, converged = 0;
 
   for (i = 0; i < MAXITER; i++) {
     hfun_fd(v0, x, &f, &df);
 
     if (ABS(f) <= EPS) { /* root found */
+      converged = 1;
       break;
     }
 
     /* Update bounds */
-    if (f < 0.0) {
-      xl = x;
-    } else {
-      xu = x;
+    if (!isnan(f)) {
+      if (f < 0.0) {
+        xl = x;
+      } else {
+        xu = x;
+      }
     }
 
     /* If bracket collapsed */
     if (xu <= xl) {
       xu = 0.5 * (xu + xl);
       xl = xu;
+      converged = 1;
       break;
     }
 
@@ -137,6 +141,7 @@ static scs_float root_search_newton(const scs_float *v0, scs_float xl,
     x_plus = x - f / df;
 
     if (ABS(x_plus - x) <= EPS * MAX(1.0, ABS(x_plus))) {
+      converged = 1;
       break;
     }
 
@@ -150,7 +155,7 @@ static scs_float root_search_newton(const scs_float *v0, scs_float xl,
     }
   }
 
-  if (i < MAXITER) { /* Newton's method converged */
+  if (converged) { /* Newton's method converged */
 #if VERBOSITY > 0
     scs_printf("Exp cone: Newton iters:%i, f:%.4e, df:%.4e\n", (int)i, f, df);
 #endif

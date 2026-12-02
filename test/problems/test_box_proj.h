@@ -241,3 +241,42 @@ static const char *test_box_proj_optimality(void) {
             nbad == 0);
   return 0;
 }
+
+/* Verify normalize_box_cone runs when scal == NULL (normalize = 0) so
+ * |bound| >= MAX_BOX_VAL (1e15) still converts to +-INFINITY, as it does with
+ * normalize = 1, and that get_cone_header succeeds cleanly. */
+static const char *test_box_normalize_unscaled(void) {
+  ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+  ScsConeWork *cw;
+  scs_float bl[] = {-1e20, -2.0};
+  scs_float bu[] = {1e20, 2.0};
+  scs_float x[] = {-3.0, -5.0, 0.0};
+  char *hdr;
+
+  k->bsize = 3;
+  k->bl = bl;
+  k->bu = bu;
+  cw = SCS(init_cone)(k, 3);
+  mu_assert("test_box_normalize_unscaled: cone init failed", cw != 0);
+
+  hdr = SCS(get_cone_header)(k);
+  mu_assert("test_box_normalize_unscaled: get_cone_header failed", hdr != 0);
+  scs_free(hdr);
+
+  /* Call proj_dual_cone with scal == NULL (normalize = 0): bounds +-1e20 must
+   * convert to +-INFINITY and box_t_warm_start updates from 1.0. */
+  mu_assert("test_box_normalize_unscaled: proj_dual_cone failed",
+            SCS(proj_dual_cone)(x, cw, SCS_NULL, SCS_NULL) == 0);
+  mu_assert("test_box_normalize_unscaled: -1e20 not converted to -inf",
+            k->bl[0] == -INFINITY);
+  mu_assert("test_box_normalize_unscaled: +1e20 not converted to +inf",
+            k->bu[0] == INFINITY);
+  mu_assert("test_box_normalize_unscaled: finite bounds modified",
+            k->bl[1] == -2.0 && k->bu[1] == 2.0);
+  mu_assert("test_box_normalize_unscaled: warm start did not move",
+            cw->box_t_warm_start != 1.0);
+
+  SCS(finish_cone)(cw);
+  scs_free(k);
+  return 0;
+}
