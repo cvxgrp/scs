@@ -28,25 +28,16 @@
  * Last modified: 25 August 2024.
  */
 
-/* forward declare from log_cone_Newton.c */
-scs_int log_cone_Newton(scs_float t0, scs_float v0, const scs_float *x0,
-                        scs_float *proj, scs_int n, scs_float *workspace,
-                        Newton_stats *stats, bool *warm_start);
-
-/* forward declare form log_cone_IPM.c */
-scs_int log_cone_IPM(scs_float t0, scs_float v0, scs_float *x0, scs_float *u1,
-                     scs_int n, scs_float *workspace, Newton_stats *stats,
-                     scs_int variant);
-
 /* forward declare from this file */
 static void check_opt_cond_log_cone(const scs_float *tvx, scs_float t0,
                                     scs_float v0, const scs_float *x0,
                                     scs_int n, scs_float residuals[3],
                                     scs_float *dualx);
 
-scs_int log_cone_proj_wrapper(scs_float t0, scs_float v0, scs_float *x0,
-                              scs_float *proj, scs_int n, scs_float *workspace,
-                              Newton_stats *stats, bool *warm_start) {
+scs_int SCS(log_cone_proj_wrapper)(scs_float t0, scs_float v0, scs_float *x0,
+                                   scs_float *proj, scs_int n,
+                                   scs_float *workspace, Newton_stats *stats,
+                                   bool *warm_start) {
   scs_int status;
   /*
    * 1. Solve problem with Newton's method. From Lagrange multiplier theory
@@ -59,9 +50,9 @@ scs_int log_cone_proj_wrapper(scs_float t0, scs_float v0, scs_float *x0,
    * 3. The current implementation of the warmstart assumes that there is only
    *    one spectral matrix cone so 'proj' isn't overwritten.
    */
-  status = log_cone_Newton(t0, v0, x0, proj, n, workspace, stats, warm_start);
+  status = SCS(log_cone_Newton)(t0, v0, x0, proj, n, workspace, stats, warm_start);
 
-  if (proj[0] >= t0 - 0.1 * fabs(t0)) {
+  if (status == 0 && proj[0] >= t0 - 0.1 * fabs(t0)) {
     check_opt_cond_log_cone(proj, t0, v0, x0, n, stats->residuals, workspace);
   } else {
     status = -1;
@@ -78,16 +69,17 @@ scs_int log_cone_proj_wrapper(scs_float t0, scs_float v0, scs_float *x0,
    * Solve problem with primal-dual IPM incorporating Mehrotra's correction
    * etc.
    */
-  status = log_cone_IPM(t0, v0, x0, proj, n, workspace, stats, 0);
-  check_opt_cond_log_cone(proj, t0, v0, x0, n, stats->residuals, workspace);
-
-  *warm_start = true; /* next iteration Newton should be warmstarted */
-
-  if (status == 0 && stats->residuals[0] < DUAL_FEAS_TOL &&
-      stats->residuals[1] < PRI_FEAS_TOL &&
-      fabs(stats->residuals[2]) < COMP_TOL) {
-    stats->newton_success = IPM_VARIANT_0_SUCCESS;
-    return 0;
+  status = SCS(log_cone_IPM)(t0, v0, x0, proj, n, workspace, stats, 0);
+  if (status == 0) {
+    check_opt_cond_log_cone(proj, t0, v0, x0, n, stats->residuals, workspace);
+    if (stats->residuals[0] < DUAL_FEAS_TOL &&
+        stats->residuals[1] < PRI_FEAS_TOL &&
+        fabs(stats->residuals[2]) < COMP_TOL) {
+      stats->newton_success = IPM_VARIANT_0_SUCCESS;
+      *warm_start = (proj[1] > LOG_CONE_MIN_V &&
+                     SCS(min_vec)(proj + 2, n) > LOG_CONE_MIN_X);
+      return 0;
+    }
   }
 
   /*
@@ -99,15 +91,20 @@ scs_int log_cone_proj_wrapper(scs_float t0, scs_float v0, scs_float *x0,
    * version. This version of the IPM solves the problem that the first version
    * failed on.)
    */
-  status = log_cone_IPM(t0, v0, x0, proj, n, workspace, stats, 1);
-  check_opt_cond_log_cone(proj, t0, v0, x0, n, stats->residuals, workspace);
-
-  if (status == 0 && stats->residuals[0] < DUAL_FEAS_TOL &&
-      stats->residuals[1] < PRI_FEAS_TOL &&
-      fabs(stats->residuals[2]) < COMP_TOL) {
-    stats->newton_success = IPM_VARIANT_1_SUCCESS;
-    return 0;
+  status = SCS(log_cone_IPM)(t0, v0, x0, proj, n, workspace, stats, 1);
+  if (status == 0) {
+    check_opt_cond_log_cone(proj, t0, v0, x0, n, stats->residuals, workspace);
+    if (stats->residuals[0] < DUAL_FEAS_TOL &&
+        stats->residuals[1] < PRI_FEAS_TOL &&
+        fabs(stats->residuals[2]) < COMP_TOL) {
+      stats->newton_success = IPM_VARIANT_1_SUCCESS;
+      *warm_start = (proj[1] > LOG_CONE_MIN_V &&
+                     SCS(min_vec)(proj + 2, n) > LOG_CONE_MIN_X);
+      return 0;
+    }
   }
+
+  *warm_start = false;
 
 #ifdef SPECTRAL_DEBUG
   {
@@ -159,8 +156,8 @@ static void check_opt_cond_log_cone(const scs_float *tvx, scs_float t0,
       tvx[0] * dualt + tvx[1] * dualv + SCS(dot)(dualx, tvx + 2, n);
 
   /* Compute primal feasibility measure */
-  if (tvx[1] > 0 && is_pos(tvx + 2, n)) {
-    pri_res = -tvx[1] * (sum_log(tvx + 2, n) - n * log(tvx[1])) - tvx[0];
+  if (tvx[1] > 0 && SCS(is_pos)(tvx + 2, n)) {
+    pri_res = -tvx[1] * (SCS(sum_log)(tvx + 2, n) - n * log(tvx[1])) - tvx[0];
   } else {
     const scs_float *xi;
     pri_res = tvx[1] * tvx[1];
@@ -177,8 +174,8 @@ static void check_opt_cond_log_cone(const scs_float *tvx, scs_float t0,
   }
 
   /* Compute dual feasibility measure */
-  if (dualt > 0 && is_pos(dualx, n)) {
-    dual_res = dualt * (n * log(dualt) - n - sum_log(dualx, n)) - dualv;
+  if (dualt > 0 && SCS(is_pos)(dualx, n)) {
+    dual_res = dualt * (n * log(dualt) - n - SCS(sum_log)(dualx, n)) - dualv;
   } else {
     dual_res = dualt * dualt;
 

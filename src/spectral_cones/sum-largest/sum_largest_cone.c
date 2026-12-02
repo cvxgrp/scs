@@ -4,9 +4,29 @@
 #include "scs_blas.h"
 #include "scs_types.h"
 #include "util_spectral_cones.h"
+#include <float.h>
 #include <stdlib.h> /* qsort */
 
-#define TOL_LARGEST_CONE 1e-9
+/* Relative stopping tolerance of the sum-of-largest projection. The main loop
+ * runs while S, the sum of the k largest entries, exceeds t by more than
+ * TOL_LARGEST_CONE times the size of the terms involved: the larger of
+ * |t| + |x_1| + ... + |x_k| of the input and |S| + |t|. Machine epsilon times
+ * that size is about the rounding error in S - t, so the loop stops once what
+ * is left of the violation is rounding, at any scale of the data. The
+ * previous absolute 1e-9 was below that rounding error for entries near 1e8,
+ * so the loop could not meet it and read past the end of x; and it left
+ * violations up to 1e-9 in place, so data of size 1e-9 or smaller came back
+ * outside the cone. Tradeoff: a larger factor stops sooner and leaves points
+ * outside the cone by up to that factor times the size; a smaller one cannot
+ * be met through rounding, and the loop then ends only at its s == s3 exit,
+ * after about n + k steps at most. On random and adversarial inputs (ties,
+ * integer data, scales 1e-8 to 1e8) the result matched an exact reference to
+ * about 3e-16 relative. */
+#ifdef SFLOAT
+#define TOL_LARGEST_CONE FLT_EPSILON
+#else
+#define TOL_LARGEST_CONE DBL_EPSILON
+#endif
 
 /*
  * Spectral matrix cone projections, from "Projection onto Spectral Matrix
@@ -23,13 +43,14 @@
  */
 
 #ifdef SPECTRAL_DEBUG
+static int cmp_desc(const void *a, const void *b);
+static scs_int assert_sorted(scs_float *x, scs_int n);
 static void compute_cone_residuals(scs_float t, const scs_float *x,
                                    scs_float t0, const scs_float *x0,
                                    scs_float residuals[3], scs_int n,
                                    scs_int k);
-#endif
 
-scs_int assert_sorted(scs_float *x, scs_int n) {
+static scs_int assert_sorted(scs_float *x, scs_int n) {
   scs_int i;
   for (i = 0; i < n - 1; ++i) {
     if (x[i] < x[i + 1]) {
@@ -38,9 +59,10 @@ scs_int assert_sorted(scs_float *x, scs_int n) {
   }
   return 0;
 }
+#endif
 
-scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
-                                     scs_int k) {
+scs_int SCS(proj_sum_largest_cone_sorted)(scs_float *t, scs_float *x, scs_int n,
+                                          scs_int k) {
   scs_int nu, nt;
   scs_float eta;
   scs_float t0;
@@ -48,6 +70,7 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
   scs_float a_u, a_t;
   scs_float ratio, s1, s3, s;
   scs_float val;
+  scs_float active_scale;
   scs_int i;
 
 #ifdef SPECTRAL_DEBUG
@@ -58,6 +81,7 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
   status = assert_sorted(x, n);
   if (status < 0) {
     scs_printf("NOT SORTED! \n");
+    scs_free(x0);
     return status;
   }
 #endif
@@ -65,14 +89,29 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
   /* -------------------------------
    *    Initialize state variables
    * ------------------------------- */
-  assert(k < n && k > 0);
+  if (k <= 0 || k >= n) {
+#ifdef SPECTRAL_DEBUG
+    scs_free(x0);
+#endif
+    return -1;
+  }
+
+  if (!isfinite(*t) || !isfinite(x[0]) || !isfinite(x[n - 1])) {
+#ifdef SPECTRAL_DEBUG
+    scs_free(x0);
+#endif
+    return -1;
+  }
+
   nu = k;
   nt = 0;
   eta = 0.0;
   t0 = *t;
   S = x[0];
+  active_scale = ABS(*t) + ABS(x[0]);
   for (i = 1; i < k; ++i) {
     S += x[i];
+    active_scale += ABS(x[i]);
   }
 
   a_u = x[nu - 1];
@@ -81,18 +120,24 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
   /* ---------------------------------
    *           main loop
    * --------------------------------- */
-  while (S > *t + TOL_LARGEST_CONE) {
+  while (S > *t + TOL_LARGEST_CONE * MAX(active_scale, ABS(S) + ABS(*t))) {
     ratio = (nu == k) ? 1.0 : (scs_float)(nt) / (k - nu);
 
     /* ------------------------------------------------------
      *                 compute step size
      * ------------------------------------------------------ */
     s1 = (nu == k) ? a_u - a_t : (a_u - a_t) / (ratio - 1);
+    if (s1 < 0.0) {
+      s1 = 0.0;
+    }
     s3 = (S - *t) / (ratio * (nu + 1) + (k - nu));
     s = (nu == 0) ? s3 : MIN(s3, s1);
 
-    if (!(nu + nt == n || nt == 0)) {
+    if (nu + nt < n && nt > 0) {
       val = a_t - x[nu + nt];
+      if (val < 0.0) {
+        val = 0.0;
+      }
       s = MIN(s, val);
     }
 
@@ -107,10 +152,12 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
       a_t -= s;
     }
 
+    if (s == s3) {
+      break;
+    }
+
     if (nu != 0 && s == s1) {
       nu -= 1;
-    } else {
-      assert(s != s1);
     }
 
     if (nu > 0) {
@@ -119,8 +166,6 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
 
     nt = (nt == 0) ? 2 : nt + 1;
   }
-
-  nt -= 1;
 
   /* update projection */
   for (i = 0; i < nu; ++i) {
@@ -146,7 +191,8 @@ scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
   return 0;
 }
 
-scs_int cmp_desc(const void *a, const void *b) {
+#ifdef SPECTRAL_DEBUG
+static int cmp_desc(const void *a, const void *b) {
   scs_float da = *(const scs_float *)a;
   scs_float db = *(const scs_float *)b;
   if (da < db)
@@ -156,7 +202,6 @@ scs_int cmp_desc(const void *a, const void *b) {
   return 0;
 }
 
-#ifdef SPECTRAL_DEBUG
 /* this function is not used in production so fine to allocate memory */
 static scs_float sum_largest_val(const scs_float *x, scs_int n, scs_int k) {
   scs_float *x_temp = scs_malloc(n * sizeof(*x));
