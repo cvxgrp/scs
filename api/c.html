@@ -328,7 +328,7 @@ See <a class="reference internal" href="matrices.html#matrices"><span class="std
 <dl class="cpp struct">
 <dt class="sig sig-object cpp" id="_CPPv49ScsMatrix">
 <span id="_CPPv39ScsMatrix"></span><span id="_CPPv29ScsMatrix"></span><span id="ScsMatrix"></span><span class="target" id="struct_scs_matrix"></span><span class="k"><span class="pre">struct</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">ScsMatrix</span></span></span><a class="headerlink" href="#_CPPv49ScsMatrix" title="Link to this definition"></a><br /></dt>
-<dd><p>This defines the data matrices which should be supplied in compressed sparse column format with zero based indexing. </p>
+<dd><p>This defines the data matrices which should be supplied in compressed sparse column format with zero based indexing. Row indices within a column need not be sorted, and a row may appear more than once in a column: SCS sorts each column of its own copy and sums repeated entries. The matrices passed in are not modified. </p>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-public-members">Public Members</p>
 <dl class="cpp var">

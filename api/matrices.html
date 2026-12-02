@@ -100,6 +100,11 @@
 <span id="matrices"></span><h1>Data matrices<a class="headerlink" href="#data-matrices" title="Link to this heading"></a></h1>
 <ul class="simple">
 <li><p>Both matrices <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(P\)</span> must be in <a class="reference external" href="https://people.sc.fsu.edu/~jburkardt/data/cc/cc.html">Compressed Sparse Column (CSC) format</a> using zero-based indexing.</p></li>
+<li><p>The row indices within a column need not be sorted, and a row may appear
+more than once in a column: repeated entries are summed, which is what they
+mean in CSC format (SciPy treats them the same way). SCS sorts each column of
+its own copy of <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(P\)</span> and sums the repeats there; your
+matrices are not modified.</p></li>
 <li><p>The order of the rows of <span class="math notranslate nohighlight">\(A\)</span> must be in the order that the cones appear in the <a class="reference internal" href="cones.html#cones"><span class="std std-ref">cones table</span></a>.</p></li>
 <li><p>The rows of <span class="math notranslate nohighlight">\(A\)</span> corresponding to semidefinite cones (as well as the rows of <span class="math notranslate nohighlight">\(b\)</span>) must be handled carefully, as described in <a class="reference internal" href="cones.html#sdcone"><span class="std std-ref">Semidefinite cones</span></a>.</p></li>
 <li><p>The matrix <span class="math notranslate nohighlight">\(P\)</span> must be symmetric positive semidefinite and only the <strong>upper triangular</strong> part of <span class="math notranslate nohighlight">\(P\)</span> should be passed in.</p></li>
