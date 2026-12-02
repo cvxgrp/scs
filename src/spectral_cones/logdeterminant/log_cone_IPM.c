@@ -21,6 +21,26 @@
 #define ABSTOL_IPM 1e-7
 #define RELTOL_IPM 1e-6
 #define MAX_ITER_IPM 100
+/* Limits on the IPM's line searches, so that a search that cannot make
+ * progress ends instead of halving the step without end.
+ * MIN_STEP_IPM: the smallest step tried. Steps start at most 1 and halve
+ * (BETA_IPM); 1e-16 is about double machine epsilon, so a smaller step changes
+ * the iterate by about rounding unless the direction is much larger than the
+ * iterate. When the step falls below it, the
+ * affine search (j = 0) sets the centering parameter sigma to 1 and goes on,
+ * and the search along the actual direction (j = 1) ends the IPM at the
+ * current iterate. log_cone_proj_wrapper keeps that iterate only if its
+ * residuals pass; otherwise it tries IPM variant 1 and then reports failure.
+ * find_max_step_size stops halving at the same floor. Tradeoff: a larger
+ * floor gives up sooner on hard projections, so more of them fail; a smaller
+ * one spends more trial points (O(n) each) that cannot move the iterate.
+ * SFLOAT builds use the same floor, far below float rounding, so there a
+ * stalled search takes all its halvings before it gives up.
+ * MAX_BACKTRACK_IPM: a cap on the number of step reductions per search, a
+ * backstop that does not depend on the step arithmetic. With BETA_IPM 0.5 the
+ * floor ends a search after at most 55 reductions (54 halvings, plus one
+ * restart of the relaxed line search), so this cap does not bind unless
+ * BETA_IPM or MIN_STEP_IPM change. */
 #define MAX_BACKTRACK_IPM 100
 #define MIN_STEP_IPM 1e-16
 #define BETA_IPM 0.5
@@ -120,6 +140,13 @@ static scs_float find_max_step_size(const scs_float *u1, const scs_float *z,
 
   step_size = MIN(1.0, STEP_IPM * step_max);
 
+  /* Keep trial points strictly inside the domain of f (v > 0, x > 0): the step
+   * is at most STEP_IPM (0.99) of the distance to the domain's boundary, the
+   * same fraction as for z and s above. Allowing the full distance, as
+   * before, could put a component on 0, where log and 1/x are infinite. A
+   * fraction nearer 1 takes longer steps but evaluates f closer to the
+   * boundary, where it is badly conditioned; a smaller one takes more IPM
+   * iterations. Halving stops below MIN_STEP_IPM (see its comment). */
   while (step_size > STEP_IPM * step_max_dom && step_size >= MIN_STEP_IPM) {
     step_size *= BETA_IPM;
   }

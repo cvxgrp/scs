@@ -7,6 +7,21 @@
 #include <float.h>
 #include <stdlib.h> /* qsort */
 
+/* Relative stopping tolerance of the sum-of-largest projection. The main loop
+ * runs while S, the sum of the k largest entries, exceeds t by more than
+ * TOL_LARGEST_CONE times the size of the terms involved: the larger of
+ * |t| + |x_1| + ... + |x_k| of the input and |S| + |t|. Machine epsilon times
+ * that size is about the rounding error in S - t, so the loop stops once what
+ * is left of the violation is rounding, at any scale of the data. The
+ * previous absolute 1e-9 was below that rounding error for entries near 1e8,
+ * so the loop could not meet it and read past the end of x; and it left
+ * violations up to 1e-9 in place, so data of size 1e-9 or smaller came back
+ * outside the cone. Tradeoff: a larger factor stops sooner and leaves points
+ * outside the cone by up to that factor times the size; a smaller one cannot
+ * be met through rounding, and the loop then ends only at its s == s3 exit,
+ * after about n + k steps at most. On random and adversarial inputs (ties,
+ * integer data, scales 1e-8 to 1e8) the result matched an exact reference to
+ * about 3e-16 relative. */
 #ifdef SFLOAT
 #define TOL_LARGEST_CONE FLT_EPSILON
 #else

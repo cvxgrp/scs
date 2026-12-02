@@ -18,6 +18,22 @@ extern "C" {
 #define IN_NEGATIVE_DUAL_CONE -2
 #define ANALYTICAL_SOL -3
 
+/* Lower bounds on x and v for Newton's method in the log-cone projection
+ * (log_cone_Newton.c calls them MIN_X and MIN_V, with the same values as
+ * before; they sit here because log_cone_wrapper.c uses them too).
+ * - Before each Newton step every x_i below LOG_CONE_MIN_X is raised to it,
+ *   so sum(log x) and 1/x_i stay finite.
+ * - Once v falls below LOG_CONE_MIN_V, Newton is abandoned for the IPM: a v
+ *   that small means Newton is heading for the origin, where its log terms
+ *   blow up.
+ * - A previous projection is used as Newton's warm start only if its v and
+ *   every x_i are above these bounds; otherwise Newton starts cold. A start
+ *   with v = 0 (the analytic branch) lies outside the objective's domain, and
+ *   before this rule such a start aborted on an assert, or in NDEBUG builds
+ *   pushed the projection to the IPM.
+ * Tradeoff: larger bounds send more projections near the cone boundary to the
+ * IPM, which costs more per projection, and cold start Newton more often;
+ * smaller bounds let Newton run where log x_i and 1/x_i are badly scaled. */
 #define LOG_CONE_MIN_X 1e-17
 #define LOG_CONE_MIN_V 1e-14
 
