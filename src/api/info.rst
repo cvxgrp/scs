@@ -54,7 +54,7 @@ the following fields.
      - Dual infeasibility residual involving :math:`P` (see :ref:`termination conditions <termination>`)
    * - :code:`comp_slack`
      - :code:`scs_float`
-     - Complementary slackness (:math:`s^\top y`), should be very close to zero
+     - Complementary slackness :math:`|s^\top y|` of the returned :math:`s` and :math:`y`, should be very close to zero. Set when the status is solved or solved inaccurate, and NaN otherwise: a certificate of infeasibility or unboundedness has no complementary slackness (its :math:`x` and :math:`s`, or its :math:`y`, are NaN). Before SCS 3.4.0 it was computed before :math:`s` and :math:`y` were divided by :math:`\tau`, so it did not match the returned vectors, and it was also set for certificates
    * - :code:`setup_time`
      - :code:`scs_float`
      - Time taken for setup (milliseconds)
