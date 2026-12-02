@@ -706,23 +706,17 @@ static scs_int has_converged(ScsWork *w, scs_int iter) {
   {
     scs_float tighten_unbdd =
         MAX(1., SAFEDIV_POS(w->nm_c_orig, w->nm_a_orig));
-    scs_float tighten_unbdd_p =
-        w->nm_p_orig > 0 ? MAX(1., SAFEDIV_POS(w->nm_c_orig, w->nm_p_orig))
-                         : 1.;
     scs_float tighten_infeas =
         MAX(1., SAFEDIV_POS(w->nm_b_orig, w->nm_a_orig));
-    if (isless(r->res_unbdd_a == 0. ? 0. : r->res_unbdd_a * tighten_unbdd,
-               eps_infeas) &&
-        isless(r->res_unbdd_p == 0. ? 0. : r->res_unbdd_p * tighten_unbdd_p,
-               eps_infeas)) {
+    if (isless(r->res_unbdd_a * tighten_unbdd, eps_infeas) &&
+        isless(r->res_unbdd_p, eps_infeas)) {
       if (++w->unbdd_cert_streak >= CERT_PERSISTENCE_CHECKS) {
         return SCS_UNBOUNDED;
       }
     } else {
       w->unbdd_cert_streak = 0;
     }
-    if (isless(r->res_infeas == 0. ? 0. : r->res_infeas * tighten_infeas,
-               eps_infeas)) {
+    if (isless(r->res_infeas * tighten_infeas, eps_infeas)) {
       if (++w->infeas_cert_streak >= CERT_PERSISTENCE_CHECKS) {
         return SCS_INFEASIBLE;
       }
@@ -772,15 +766,9 @@ static void cold_start_vars(ScsWork *w) {
 /* ====================== ADMM Iteration ============================= */
 
 static scs_float root_plus_from_coeffs(scs_float a, scs_float b, scs_float c) {
-  scs_float s, rad, sqrt_rad, q;
+  scs_float rad, sqrt_rad, q;
   if (!isfinite(a) || !isfinite(b) || !isfinite(c) || a <= 0.) {
     return NAN;
-  }
-  s = MAX(ABS(a), MAX(ABS(b), ABS(c)));
-  if (s > 0.) {
-    a /= s;
-    b /= s;
-    c /= s;
   }
   rad = b * b - 4 * a * c;
   if (!isfinite(rad)) {
@@ -1202,11 +1190,9 @@ static ScsWork *init_work(const ScsData *d, const ScsCone *k,
   w->scale_init = w->stgs->scale;
   w->adaptive_diag_scale_init = w->stgs->adaptive_diag_scale;
 
-  /* record the original (pre-normalization) magnitudes of A and P for the
+  /* record the original (pre-normalization) magnitude of A for the
    * data-scale-invariant certificate checks */
   w->nm_a_orig = SCS(norm_inf)(w->d->A->x, w->d->A->p[w->d->A->n]);
-  w->nm_p_orig =
-      w->d->P ? SCS(norm_inf)(w->d->P->x, w->d->P->p[w->d->P->n]) : 0.;
 
   /* allocate workspace: */
   w->u = (scs_float *)scs_calloc(l, sizeof(scs_float));
@@ -1682,9 +1668,10 @@ static scs_int update_work_cache(ScsWork *w, GSolveFail *f) {
   if (scs_solve_lin_sys(w->p, w->g, SCS_NULL, CG_BEST_TOL, 0, &res0) != 0) {
     return g_solve_fail(f, "the linear solver returned an error", 0., -1.);
   }
-  /* checked entry by entry, since SCS(norm_inf) may skip a NaN entry (res0
-   * and the size below would then look finite). Steps from a g0 that is not
-   * finite cannot help: every solve spreads its NaN or Inf entries. */
+  /* checked entry by entry, since the norms res0 and the size below are
+   * taken with may skip a NaN entry (cuBLAS amax on the GPU, the MAX in
+   * kkt_terms_inf), and both would then look finite. Steps from a g0 that is
+   * not finite cannot help: every solve spreads its NaN or Inf entries. */
   if (!all_finite(w->g, nm)) {
     return g_solve_fail(f, "the solution is not finite (NaN or Inf)", 0.,
                         -1.);
@@ -1774,11 +1761,8 @@ static scs_int update_work(ScsWork *w, ScsSolution *sol) {
     cold_start_vars(w);
   }
 
-  /* Drop stale AA history and cached spectral cone warm starts from any
-   * prior solve (or scs_update) on this workspace. */
-  if (w->accel) {
-    aa_reset(w->accel);
-  }
+  /* the cached spectral warm starts describe the iterates of the previous
+   * solve, which the (re)start above has just discarded */
   SCS(reset_cone_cache)(w->cone_work);
 
   /* the hard check: a failed solve for g stops the solve here */
@@ -2054,6 +2038,7 @@ static scs_int update_scale(ScsWork *w, const ScsCone *k, scs_int iter) {
   scs_int apply_scalar =
       (new_scale != w->stgs->scale) && should_update_r(factor);
   scs_int apply_diag = 0;
+  scs_float log_g = 0., g, step, change;
   if (w->stgs->adaptive_diag_scale) {
     /* Residual profiles. The multipliers the update would install are
      * built in full first: a damped step along the row profile, the clamp,
@@ -2074,18 +2059,17 @@ static scs_int update_scale(ScsWork *w, const ScsCone *k, scs_int iter) {
      * any one row asked for; that change is real and is counted too.)
      * Rows of the zero, nonnegative and box cones are not shared, so for
      * them the two measures are the same. */
-    scs_float change_max = 1.0, step, change;
-    double log_g_sum = 0., log_g;
+    scs_float change_max = 1.0;
+    /* the denominator floor row_rel_res reads, from the current iterate;
+     * nothing else reads it, so it is set only here, where it is used */
     set_den_floor(w);
     for (i = 0; i < w->d->m; ++i) {
-      double log_r = log((double)row_rel_res(w, i));
-      w->scale_mults_next[i] = (scs_float)log_r;
-      log_g_sum += log_r;
+      log_g += log(row_rel_res(w, i));
     }
-    log_g = log_g_sum / w->d->m;
+    log_g /= (scs_float)w->d->m;
+    g = exp(log_g);
     for (i = 0; i < w->d->m; ++i) {
-      step = (scs_float)exp(DIAG_SCALE_DAMP *
-                            ((double)w->scale_mults_next[i] - log_g));
+      step = POWF(row_rel_res(w, i) / g, DIAG_SCALE_DAMP);
       w->scale_mults_next[i] =
           MIN(MAX(w->scale_mults[i] * step, DIAG_SCALE_MULT_MIN),
               DIAG_SCALE_MULT_MAX);
@@ -2262,8 +2246,9 @@ scs_int scs_update(ScsWork *w, scs_float *b, scs_float *c) {
  *   acceleration_lookback, _type_1, _regularization, _relaxation
  *                    passed to aa_init, which sized and configured the
  *                    acceleration memory with them
- *   acceleration_interval  kept fixed at setup with the other acceleration
- *                    settings
+ *   acceleration_interval  read only by the solve loop, but the acceleration
+ *                    memory is kept from one solve to the next and holds
+ *                    steps taken at the old interval
  *   write_data_filename  the data were written in scs_init; a new name
  *                    would write nothing
  * Changing any of them would need the setup redone, which is what scs_init

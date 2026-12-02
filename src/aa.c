@@ -594,7 +594,6 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
             lapack_info = info;
             if (info != 0) break;
             dnorm = aa_nrm2(&brank, a->ir_res, &one);
-            if (!isfinite(dnorm) || (k > 0 && dnorm > prev_dnorm)) break;
             BLAS(axpy)(&brank, &onef, a->ir_res, &one, a->gamma_red, &one);
             if (k > 0 && dnorm >= 0.5 * prev_dnorm) break;
             prev_dnorm = dnorm;
@@ -626,7 +625,6 @@ static aa_float solve(aa_float *f, AaWork *a, aa_int len) {
           BLAS(trsv)("Upper", "NoTrans", "NonUnit", &brank, a->A_aug,
                      &aug_rows, a->ir_res, &one);
           dnorm = aa_nrm2(&brank, a->ir_res, &one);
-          if (!isfinite(dnorm) || (k > 0 && dnorm > prev_dnorm)) break;
           BLAS(axpy)(&brank, &onef, a->ir_res, &one, a->gamma_red, &one);
           if (k > 0 && dnorm >= 0.5 * prev_dnorm) break;
           prev_dnorm = dnorm;
