@@ -797,6 +797,9 @@ static scs_int pcg(ScsLinSysWork *pr, const scs_float *s, scs_float *bg,
     mat_vec(pr, p, Gp);
     /* ptGp = p'Gp */
     CUBLAS(dot)(cublas_handle, n, p, 1, Gp, 1, &ptGp);
+    if (!(ptGp > 0.) || !isfinite(ptGp)) {
+      break;
+    }
     /* alpha = z'r / p'G p */
     alpha = ztr / ptGp;
     neg_alpha = -alpha;

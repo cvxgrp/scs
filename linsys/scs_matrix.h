@@ -25,7 +25,8 @@ ScsScaling *SCS(normalize_a_p)(ScsMatrix *P, ScsMatrix *A, const scs_float *b,
 void SCS(free_scs_matrix)(ScsMatrix *A);
 
 /* copies A (instead of in-place normalization), returns 0 for failure,
- * allocates memory for dstp	*/
+ * allocates memory for dstp. The copy is in canonical form: each column's
+ * rows ascending, repeated rows in a column summed into one entry. */
 scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src);
 
 /**

@@ -17,6 +17,93 @@
 
 /* ======================== Matrix Copy / Free ======================== */
 
+static void sift_down_col(scs_int *idx, scs_float *val, scs_int root,
+                          scs_int len) {
+  for (;;) {
+    scs_int left = 2 * root + 1;
+    scs_int largest = root;
+    if (left >= len) {
+      break;
+    }
+    if (idx[left] > idx[largest]) {
+      largest = left;
+    }
+    if (left + 1 < len && idx[left + 1] > idx[largest]) {
+      largest = left + 1;
+    }
+    if (largest == root) {
+      break;
+    }
+    {
+      scs_int ti = idx[root];
+      scs_float tv = val[root];
+      idx[root] = idx[largest];
+      val[root] = val[largest];
+      idx[largest] = ti;
+      val[largest] = tv;
+    }
+    root = largest;
+  }
+}
+
+/* Sort one column's (row index, value) pairs into ascending row order, in
+ * place, by heapsort: no scratch memory and O(len log len) however the column
+ * is ordered. Heapsort is not stable, so entries that share a row come out in
+ * an order fixed by the input but not the input order. */
+static void sort_col(scs_int *idx, scs_float *val, scs_int len) {
+  scs_int k;
+  for (k = len / 2 - 1; k >= 0; --k) {
+    sift_down_col(idx, val, k, len);
+  }
+  for (k = len - 1; k > 0; --k) {
+    scs_int ti = idx[0];
+    scs_float tv = val[0];
+    idx[0] = idx[k];
+    val[0] = val[k];
+    idx[k] = ti;
+    val[k] = tv;
+    sift_down_col(idx, val, 0, k);
+  }
+}
+
+/* Put SCS's copy of a CSC matrix in canonical form, in place: each column in
+ * ascending row order, and entries that share a row in a column summed into
+ * one, which is what a repeated entry means in CSC (SciPy treats it the same
+ * way). The arrays are compacted and A->p updated; the tail of A->i and A->x
+ * beyond the new nnz is left unused. A column whose rows already strictly
+ * increase is not changed, so canonical input gives exactly the copy it gave
+ * before, at the cost of one O(nnz) scan. Every later step (KKT assembly,
+ * factorization, the CG and dense backends, equilibration) then sees one
+ * entry per position, so all backends solve the same problem. Deterministic:
+ * the result depends on the input arrays only. */
+static void canonicalize_csc(ScsMatrix *A) {
+  scs_int j, k, start = 0, nz = 0;
+  for (j = 0; j < A->n; ++j) {
+    scs_int end = A->p[j + 1]; /* read before A->p[j + 1] is overwritten */
+    scs_int col_start = nz;
+    for (k = start + 1; k < end; ++k) {
+      if (A->i[k] < A->i[k - 1]) {
+        sort_col(A->i + start, A->x + start, end - start);
+        break;
+      }
+    }
+    for (k = start; k < end; ++k) {
+      if (nz > col_start && A->i[nz - 1] == A->i[k]) {
+        A->x[nz - 1] += A->x[k]; /* repeated row: sum into the kept entry */
+      } else {
+        if (nz != k) {
+          A->i[nz] = A->i[k];
+          A->x[nz] = A->x[k];
+        }
+        ++nz;
+      }
+    }
+    A->p[j] = col_start;
+    start = end;
+  }
+  A->p[A->n] = nz;
+}
+
 scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
   scs_int Anz;
   ScsMatrix *A;
@@ -49,6 +136,7 @@ scs_int SCS(copy_matrix)(ScsMatrix **dstp, const ScsMatrix *src) {
     memcpy(A->i, src->i, sizeof(scs_int) * Anz);
   }
   memcpy(A->p, src->p, sizeof(scs_int) * (src->n + 1));
+  canonicalize_csc(A);
   *dstp = A;
   return 1;
 }
@@ -64,8 +152,50 @@ void SCS(free_scs_matrix)(ScsMatrix *A) {
 
 /* ======================== Validation ======================== */
 
+/* Checks one CSC matrix. Row indices within a column may be in any order and
+ * may repeat (SCS's copy sorts them and sums repeats, see canonicalize_csc),
+ * so there is no bound on nnz: with repeats it can exceed m * n. */
+static scs_int validate_csc_matrix(const ScsMatrix *M, const char *name,
+                                   scs_int upper_tri) {
+  scs_int i, j;
+  if (!M->x || !M->i || !M->p) {
+    scs_printf("%s data incompletely specified\n", name);
+    return -1;
+  }
+  if (M->p[0] != 0) {
+    scs_printf("%s->p[0] must equal 0\n", name);
+    return -1;
+  }
+  for (j = 0; j < M->n; ++j) {
+    if (M->p[j] < 0 || M->p[j] > M->p[j + 1]) {
+      scs_printf("%s->p (column pointers) must be nonnegative and "
+                 "nondecreasing\n",
+                 name);
+      return -1;
+    }
+  }
+  for (j = 0; j < M->n; ++j) {
+    for (i = M->p[j]; i < M->p[j + 1]; ++i) {
+      scs_int row = M->i[i];
+      if (row < 0 || row >= M->m) {
+        scs_printf("%s row index %li outside valid range [0, %li]\n", name,
+                   (long)row, (long)M->m - 1);
+        return -1;
+      }
+      if (upper_tri && row > j) {
+        scs_printf("%s is not upper triangular\n", name);
+        return -1;
+      }
+      if (!isfinite(M->x[i])) {
+        scs_printf("%s contains a non-finite entry\n", name);
+        return -1;
+      }
+    }
+  }
+  return 0;
+}
+
 scs_int SCS(validate_lin_sys)(const ScsMatrix *A, const ScsMatrix *P) {
-  scs_int i, j, Anz, Pnz;
   if (!A) {
     scs_printf("A matrix missing\n");
     return -1;
@@ -74,43 +204,10 @@ scs_int SCS(validate_lin_sys)(const ScsMatrix *A, const ScsMatrix *P) {
     scs_printf("A matrix dimensions must be positive\n");
     return -1;
   }
-  if (!A->x || !A->i || !A->p) {
-    scs_printf("data incompletely specified\n");
+  if (validate_csc_matrix(A, "A", 0) < 0) {
     return -1;
-  }
-  if (A->p[0] != 0) {
-    scs_printf("A->p[0] must equal 0\n");
-    return -1;
-  }
-  for (j = 0; j < A->n; ++j) {
-    if (A->p[j] < 0 || A->p[j] > A->p[j + 1]) {
-      scs_printf("A->p (column pointers) must be nonnegative and "
-                 "nondecreasing\n");
-      return -1;
-    }
-  }
-  Anz = A->p[A->n];
-  if (((scs_float)Anz / A->m > A->n) || (Anz < 0)) {
-    scs_printf("Anz (nonzeros in A) = %li, outside of valid range\n",
-               (long)Anz);
-    return -1;
-  }
-  for (i = 0; i < Anz; ++i) {
-    if (A->i[i] < 0 || A->i[i] >= A->m) {
-      scs_printf("A row index %li outside valid range [0, %li]\n",
-                 (long)A->i[i], (long)A->m - 1);
-      return -1;
-    }
-    if (!isfinite(A->x[i])) {
-      scs_printf("A contains a non-finite entry\n");
-      return -1;
-    }
   }
   if (P) {
-    if (!P->x || !P->i || !P->p) {
-      scs_printf("P matrix incompletely specified\n");
-      return -1;
-    }
     if (P->n != A->n) {
       scs_printf("P dimension = %li, inconsistent with n = %li\n", (long)P->n,
                  (long)A->n);
@@ -120,39 +217,8 @@ scs_int SCS(validate_lin_sys)(const ScsMatrix *A, const ScsMatrix *P) {
       scs_printf("P is not square\n");
       return -1;
     }
-    if (P->p[0] != 0) {
-      scs_printf("P->p[0] must equal 0\n");
+    if (validate_csc_matrix(P, "P", 1) < 0) {
       return -1;
-    }
-    for (j = 0; j < P->n; ++j) {
-      if (P->p[j] < 0 || P->p[j] > P->p[j + 1]) {
-        scs_printf("P->p (column pointers) must be nonnegative and "
-                   "nondecreasing\n");
-        return -1;
-      }
-    }
-    Pnz = P->p[P->n];
-    if (((scs_float)Pnz / P->m > P->n) || (Pnz < 0)) {
-      scs_printf("Pnz (nonzeros in P) = %li, outside of valid range\n",
-                 (long)Pnz);
-      return -1;
-    }
-    for (j = 0; j < P->n; j++) { /* cols */
-      for (i = P->p[j]; i < P->p[j + 1]; i++) {
-        if (P->i[i] < 0 || P->i[i] >= P->n) {
-          scs_printf("P row index %li outside valid range [0, %li]\n",
-                     (long)P->i[i], (long)P->n - 1);
-          return -1;
-        }
-        if (P->i[i] > j) { /* if row > */
-          scs_printf("P is not upper triangular\n");
-          return -1;
-        }
-        if (!isfinite(P->x[i])) {
-          scs_printf("P contains a non-finite entry\n");
-          return -1;
-        }
-      }
     }
   }
   return 0;
@@ -745,6 +811,8 @@ ScsScaling *SCS(normalize_a_p)(ScsMatrix *P, ScsMatrix *A, const scs_float *b,
     scs_free(scal);
     scs_free(Dt);
     scs_free(Et);
+    scs_free(bt);
+    scs_free(ct);
     return SCS_NULL;
   }
 
