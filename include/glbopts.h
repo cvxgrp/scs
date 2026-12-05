@@ -430,10 +430,10 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * and Dual2_5000. The sweep and the ensembles ran on SCS #548 with only this
  * value changed. Since then #549 refined the solve for g further
  * (G_TOL_EPS), which moves g in double precision only at rounding level,
- * and nothing that moves box-cone iterates at default settings has changed:
- * #571's box-cone change is for normalize = 0 only, where bounds of 1e15
- * and above are now taken as infinite, as with normalize = 1. Dual2_5000
- * ran on #566 (75cb5f73), at default settings. */
+ * and no change to the box cone moves iterates at default settings: #571's
+ * is for normalize = 0 only, where bounds of 1e15 and above are now taken
+ * as infinite, as with normalize = 1. Dual2_5000 ran on #566 (75cb5f73), at
+ * default settings. */
 #define BOX_T_RY_FACTOR (ZERO_CONE_RY_FACTOR)
 
 /* --- Anderson Acceleration (AA) parameters --- */
