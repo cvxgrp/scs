@@ -1,0 +1,133 @@
+---
+# csvlog flake experiment: scratch branch claude/csvlog-flake-experiment,
+# never merged. See experiment/csvlog_flake/README.md.
+#
+# test_csv_log failed about 2 times in 1,180 macOS executions on master's CI.
+# Each job builds one arm (a build configuration) twice from the checkout:
+# stock, and a scratch copy with experiment/csvlog_flake/scs_trace.patch
+# applied (src/, include/, linsys/ and test/ on this branch are master's).
+# It then runs test_csv_log in many short processes while recording every
+# BLAS/LAPACK call and SCS's state after every step, runs the full test
+# suites in a loop, and probes Accelerate at the shapes SCS calls it with.
+#
+# Findings never make a job fail: they go to the job summary and to the
+# artifact. A step fails only when the experiment itself cannot run (a build
+# that does not compile, a driver that does not start).
+name: csvlog flake experiment
+
+on:
+  push:
+    branches: [claude/csvlog-flake-experiment]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csvlog-flake-experiment
+  cancel-in-progress: false
+
+jobs:
+  arm:
+    name: ${{ matrix.arm }} (shard ${{ matrix.shard }})
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      # at most 4 of the 8 macOS jobs at once, leaving runners for other CI;
+      # shard is the first key so that each wave holds every arm once
+      max-parallel: 4
+      matrix:
+        shard: [1, 2]
+        arm: [accel-make, accel-cmake, openblas, nolapack]
+        include:
+          # processes per trace variant (5 test_csv_log executions each);
+          # accel-make traces 4 variants, the other arms 2 (see README.md)
+          - arm: accel-make
+            trace_procs: 250
+          - arm: accel-cmake
+            trace_procs: 500
+          - arm: openblas
+            trace_procs: 500
+          - arm: nolapack
+            trace_procs: 420
+    env:
+      ARM: ${{ matrix.arm }}
+      SHARD: ${{ matrix.shard }}
+      JOBS: '3'
+      TRACE_PROCS: ${{ matrix.trace_procs }}
+      TRACE_REPS: '5'
+      TRACE_SECONDS: '900'
+      TSUITE_SECONDS: '240'
+      SUITE_SECONDS: '300'
+      PROC_TIMEOUT: '120'
+      PROBE_PLACEMENTS: '64'
+      PROBE_REPEATS: '128'
+      R: experiment/csvlog_flake/run_arm.sh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Runner (CPU, model, cores, memory, macOS, image)
+        timeout-minutes: 2
+        run: |
+          sysctl machdep.cpu.brand_string hw.model hw.ncpu hw.memsize
+          sw_vers
+          echo "ImageOS=${ImageOS:-} ImageVersion=${ImageVersion:-}"
+          bash "$R" info
+
+      - name: Install OpenBLAS (openblas arm; skips the arm if it fails)
+        id: brew
+        if: matrix.arm == 'openblas'
+        timeout-minutes: 10
+        run: |
+          if HOMEBREW_NO_AUTO_UPDATE=1 brew install openblas &&
+            [ -d "$(brew --prefix openblas)/lib" ]; then
+            echo "openblas: $(brew --prefix openblas)"
+          else
+            echo "::warning::brew install openblas failed: the openblas arm is skipped in this job"
+            mkdir -p "$RUNNER_TEMP/csvx/out"
+            echo "brew install openblas failed" > "$RUNNER_TEMP/csvx/out/SKIPPED"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build stock and traced copies
+        if: steps.brew.outputs.skip != '1'
+        timeout-minutes: 10
+        run: bash "$R" build
+
+      - name: Trace test_csv_log (many processes, 5 executions each)
+        if: steps.brew.outputs.skip != '1'
+        timeout-minutes: 25
+        run: bash "$R" trace
+
+      - name: Traced full suites in a loop
+        if: steps.brew.outputs.skip != '1'
+        timeout-minutes: 8
+        run: bash "$R" tsuite
+
+      - name: Stock full suites in a loop (as CI runs them)
+        if: steps.brew.outputs.skip != '1'
+        timeout-minutes: 8
+        run: bash "$R" suite
+
+      - name: Probe Accelerate at SCS's shapes
+        if: steps.brew.outputs.skip != '1'
+        timeout-minutes: 5
+        run: bash "$R" probe
+
+      - name: Summary
+        if: always()
+        timeout-minutes: 3
+        run: |
+          if ! bash "$R" summary >> "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::analyze.py failed on this job's results"
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: csvlog-flake-${{ matrix.arm }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/csvx/out
+          retention-days: 30
+          if-no-files-found: warn

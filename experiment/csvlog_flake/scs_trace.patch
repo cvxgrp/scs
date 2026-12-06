@@ -1,0 +1,237 @@
+--- a/src/scs.c
++++ b/src/scs.c
+@@ -21,6 +21,10 @@
+ 
+ #include <string.h>
+ 
++/* csvlog flake experiment (scratch branch, never merged): trace runtime and
++ * hooks, see experiment/csvlog_flake/README.md */
++#include "../experiment/csvlog_flake/csvx_rt.c"
++
+ #ifdef SCS_MKL
+ #define MKL_INTERFACE_LP64 0
+ #define MKL_INTERFACE_ILP64 1
+@@ -2147,7 +2151,8 @@
+ 
+ /* ========================== Public API ============================= */
+ 
+-ScsWork *scs_init(const ScsData *d, const ScsCone *k, const ScsSettings *stgs) {
++static ScsWork *csvx_orig_scs_init(const ScsData *d, const ScsCone *k,
++                                   const ScsSettings *stgs) {
+   ScsWork *w;
+   SCS(timer) init_timer;
+   if (!d || !k || !stgs) {
+@@ -2189,7 +2194,7 @@
+   return w;
+ }
+ 
+-scs_int scs_update(ScsWork *w, scs_float *b, scs_float *c) {
++static scs_int csvx_orig_scs_update(ScsWork *w, scs_float *b, scs_float *c) {
+   SCS(timer) update_timer;
+   if (!w) {
+     return -1;
+@@ -2363,8 +2368,8 @@
+   return 0;
+ }
+ 
+-scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
+-                  scs_int warm_start) {
++static scs_int csvx_orig_scs_solve(ScsWork *w, ScsSolution *sol,
++                                   ScsInfo *info, scs_int warm_start) {
+   scs_int i;
+   SCS(timer) solve_timer, lin_sys_timer, cone_timer, accel_timer;
+   scs_float total_accel_time = 0.0, total_cone_time = 0.0,
+@@ -2389,6 +2394,8 @@
+                    "error in the solve for g (see above)", "failure");
+   }
+   SCS(open_csv_log_file)(w);
++  csvx_mark(CSVX_P_SETUP, CSVX_P_LOOP, w->g, l - 1, w->v, l, w->u, l, 0, 0, 0,
++            0, 0, 0);
+ 
+   if (w->stgs->verbose) {
+     print_header(w, k);
+@@ -2404,6 +2411,9 @@
+      * AA safeguard has not rejected a step of this iteration, so its iterate
+      * is one the check may read (see the safeguard below) */
+     scs_int aa_called = 0, vetted = 1;
++    csvx_set_iter(i);
++    csvx_mark(CSVX_P_LOOP, CSVX_P_AA, w->v, l, w->u, l, w->u_t, l, w->rsk, l,
++              0, 0, 0, 0);
+     /* Accelerate here so that last step always projection onto cone */
+     /* this ensures the returned iterates always satisfy conic constraints */
+     if (w->accel) {
+@@ -2421,6 +2431,8 @@
+         total_accel_time += SCS(tocq)(&accel_timer);
+       }
+     }
++    csvx_mark(CSVX_P_AA, CSVX_P_NORMALIZE, w->v, l, 0, 0, 0, 0, 0, 0,
++              aa_called, 0, 0, 0);
+ 
+     if (i >= FEASIBLE_ITERS) {
+       /* normalize v *after* applying any acceleration */
+@@ -2432,6 +2444,8 @@
+     if (w->accel) {
+       memcpy(w->v_prev, w->v, l * sizeof(scs_float));
+     }
++    csvx_mark(CSVX_P_NORMALIZE, CSVX_P_LINSYS, w->v, l, 0, 0, 0, 0, 0, 0, 0,
++              0, 0, 0);
+ 
+     /******************* linear system solve ********************/
+     SCS(tic)(&lin_sys_timer);
+@@ -2440,6 +2454,8 @@
+                      "error in project_lin_sys", "failure");
+     }
+     total_lin_sys_time += SCS(tocq)(&lin_sys_timer);
++    csvx_mark(CSVX_P_LINSYS, CSVX_P_CONES, w->u_t, l, 0, 0, 0, 0, 0, 0, 0, 0,
++              0, 0);
+ 
+     /****************** project onto the cones ******************/
+     SCS(tic)(&cone_timer);
+@@ -2448,16 +2464,22 @@
+                      "error in project_cones", "failure");
+     }
+     total_cone_time += SCS(tocq)(&cone_timer);
++    csvx_mark(CSVX_P_CONES, CSVX_P_RSK, w->u, l, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++              0);
+ 
+     /* compute [r;s;kappa], must be before dual var update */
+     /* since Moreau decomp logic relies on v at start */
+     compute_rsk(w);
++    csvx_mark(CSVX_P_RSK, CSVX_P_DUAL, w->rsk, l, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++              0);
+ 
+     /****************** dual variable step **********************/
+     /* before the AA safeguard, which judges the step by this output, and so
+      * before the check below (which reads u and rsk, not v); update_scale
+      * remaps v and takes this step again */
+     update_dual_vars(w);
++    csvx_mark(CSVX_P_DUAL, CSVX_P_SAFEGUARD, w->v, l, 0, 0, 0, 0, 0, 0, 0, 0,
++              0, 0);
+ 
+     /* AA safeguard, then the check: the check reads only iterates the
+      * safeguard has vetted.
+@@ -2519,6 +2541,9 @@
+         w->accepted_accel_steps++;
+       }
+     }
++    csvx_mark(CSVX_P_SAFEGUARD, CSVX_P_RESID, w->v, l,
++              w->accel ? w->v_prev : 0, l, 0, 0, 0, 0, aa_called, vetted,
++              w->rejected_accel_steps, w->accepted_accel_steps);
+ 
+     if (i % CONVERGED_INTERVAL == 0) {
+       check_due = 1;
+@@ -2533,6 +2558,9 @@
+       populate_residual_struct(w, i);
+       set_refine_tol(w);
+       set_cg_tol_res(w);
++      csvx_mark(CSVX_P_RESID, CSVX_P_CHECK, w->r_normalized->ax_s_btau,
++                w->d->m, w->r_normalized->px_aty_ctau, w->d->n,
++                &w->refine_tol, 1, &w->cg_tol_res, 1, check_iter, 0, 0, 0);
+       if ((info->status_val = has_converged(w, i)) != 0) {
+         break;
+       }
+@@ -2555,6 +2583,9 @@
+       }
+     }
+ 
++    csvx_mark(CSVX_P_CHECK, CSVX_P_LOG, w->v, l, &w->stgs->scale, 1, 0, 0, 0,
++              0, w->scale_updates, check_due, info->status_val, 0);
++
+     /* Log *after* updating scale so residual recalc does not affect alg: the
+      * residuals recomputed here are only logged. The algorithm reads the ones
+      * computed at the convergence checks: has_converged and update_scale run
+@@ -2566,13 +2597,17 @@
+       populate_residual_struct(w, i);
+       SCS(log_data_to_csv)(k, w, i, &solve_timer);
+     }
++    csvx_mark(CSVX_P_LOG, CSVX_P_LOOP, w->v, l, w->u, l, w->u_t, l, w->rsk, l,
++              0, 0, 0, 0);
+   }
+ 
+   /* Final logging after full run */
++  csvx_set_phase(CSVX_P_LOG);
+   if (w->log_csv_fout) {
+     populate_residual_struct(w, i);
+     SCS(log_data_to_csv)(k, w, i, &solve_timer);
+   }
++  csvx_set_phase(CSVX_P_FINAL);
+ 
+   if (w->stgs->verbose) {
+     populate_residual_struct(w, i);
+@@ -2601,6 +2636,7 @@
+ }
+ 
+ void scs_finish(ScsWork *w) {
++  csvx_forget(w);
+   if (w) {
+     SCS(close_csv_log_file)(w);
+     if (w->cone_work) {
+@@ -2670,3 +2706,46 @@
+   scs_finish(w);
+   return status;
+ }
++
++/* csvlog flake experiment: the public entry points around the originals
++ * above, so that the trace knows which workspace and solve it is in */
++ScsWork *scs_init(const ScsData *d, const ScsCone *k, const ScsSettings *stgs) {
++  ScsWork *w;
++  csvx_init_enter(stgs && stgs->log_csv_filename);
++  w = csvx_orig_scs_init(d, k, stgs);
++  if (w) {
++    csvx_mark(CSVX_P_INIT, CSVX_P_NONE, w->d->b, w->d->m, w->d->c, w->d->n, 0,
++              0, 0, 0, 0, 0, 0, 0);
++  }
++  csvx_init_leave(w);
++  return w;
++}
++
++scs_int scs_update(ScsWork *w, scs_float *b, scs_float *c) {
++  scs_int r;
++  if (csvx_phase == CSVX_P_INIT) { /* scs_init's own call */
++    return csvx_orig_scs_update(w, b, c);
++  }
++  csvx_enter(w, CSVX_P_UPDATE, 0);
++  r = csvx_orig_scs_update(w, b, c);
++  if (w) {
++    csvx_mark(CSVX_P_UPDATE, CSVX_P_NONE, w->d->b, w->d->m, w->d->c, w->d->n,
++              0, 0, 0, 0, r, 0, 0, 0);
++  }
++  csvx_leave();
++  return r;
++}
++
++scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
++                  scs_int warm_start) {
++  scs_int r;
++  csvx_enter(w, CSVX_P_SETUP, 1);
++  r = csvx_orig_scs_solve(w, sol, info, warm_start);
++  if (w && sol && info) {
++    csvx_mark(CSVX_P_FINAL, CSVX_P_NONE, sol->x, w->d->n, sol->y, w->d->m,
++              sol->s, w->d->m, 0, 0, info->iter, info->status_val,
++              info->scale_updates, info->rejected_accel_steps);
++  }
++  csvx_leave();
++  return r;
++}
+--- a/test/problems/test_csv_log.h
++++ b/test/problems/test_csv_log.h
+@@ -184,7 +184,19 @@
+   return 0;
+ }
+ 
++/* csvlog flake experiment (scratch branch, never merged): the trace of each
++ * execution, see experiment/csvlog_flake/README.md */
++void csvx_begin(void);
++void csvx_end(const char *msg, int skipped);
++static const char *csvx_orig_test_csv_log(void);
+ static const char *test_csv_log(void) {
++  const char *r;
++  csvx_begin();
++  r = csvx_orig_test_csv_log();
++  csvx_end(r, r == mu_skipped);
++  return r;
++}
++static const char *csvx_orig_test_csv_log(void) {
+ #if NO_READ_WRITE > 0
+   return mu_skipped; /* logging is compiled out */
+ #else

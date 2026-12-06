@@ -1,0 +1,5 @@
+# Positive control for probe_blas.c, not a call of test_csv_log: Accelerate's
+# ddot of 900 entries and more rounds by address on Apple silicon (the comment
+# of csv_log_blas_by_placement; seen on the M4), so the probe should report
+# address differences here wherever that holds.
+ddot ---- 1000 1 1 0 0 0

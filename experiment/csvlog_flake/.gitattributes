@@ -1,0 +1,3 @@
+# a unified diff writes a blank context line as one space: not trailing
+# whitespace to fix
+scs_trace.patch -whitespace
