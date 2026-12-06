@@ -389,6 +389,15 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * Where 1000 does better: mzzv42z at 1e-4, 8 (1, 1), and mzzv11 at 1e-4, 9
  * (3, 4), nearly all accepted by the check at the time limit; QSEBA at
  * 1e-6, 9 (7, 6).
+ * Found later, from the default start only: the Mittelmann LP Dual2_5000 at
+ * eps 1e-4, 33 million of whose box entries have upper bound 1e11. With
+ * QDLDL it takes 425 iterations at 1000 against 375 at factor 1 (and in SCS
+ * 3.3.2), accepts 10 Anderson steps against 2, and takes 20% more wall time
+ * than factor 1, setup included (25% more than 3.3.2). cuDSS shows the same
+ * 425 against 3.3.2's 375; factor 1 was not run there. SCS reports solved,
+ * but an independent KKT check at 10 x eps rejects the QDLDL point (relative
+ * duality gap 4.3e-3, against 7.1e-4 at factor 1 and in 3.3.2); the cuDSS
+ * points were not checked.
  *
  * Single precision uses the same value. Before, it kept 1000 while double
  * precision had 1e4, because 1e4 failed there: it makes tau 10 times
@@ -414,13 +423,17 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * absolute floors on the iterate, such as the CG floor in single precision,
  * count for more (docs/src/algorithm/scale.rst).
  *
- * Not measured: the GPU and cuDSS solvers, MKL, timings on x86 (the sweep
- * and the ensembles ran on 64-bit ARM Linux), single precision beyond the
- * cases above, and problems outside the benchmark set above other than QPLIB
- * 8515. The sweep and the ensembles ran on SCS #548 with only this value
- * changed. Since then #549 refined the solve for g further (G_TOL_EPS),
- * which moves g in double precision only at rounding level, and nothing
- * that touches the box cone has changed. */
+ * Not measured: the GPU and cuDSS solvers (apart from Dual2_5000 on cuDSS,
+ * at 1000 only), MKL, timings on x86 (the sweep, the ensembles and
+ * Dual2_5000 ran on 64-bit ARM Linux), single precision beyond the cases
+ * above, and problems outside the benchmark set above other than QPLIB 8515
+ * and Dual2_5000. The sweep and the ensembles ran on SCS #548 with only this
+ * value changed. Since then #549 refined the solve for g further
+ * (G_TOL_EPS), which moves g in double precision only at rounding level,
+ * and no change to the box cone moves iterates at default settings: #571's
+ * is for normalize = 0 only, where bounds of 1e15 and above are now taken
+ * as infinite, as with normalize = 1. Dual2_5000 ran on #566 (75cb5f73), at
+ * default settings. */
 #define BOX_T_RY_FACTOR (ZERO_CONE_RY_FACTOR)
 
 /* --- Anderson Acceleration (AA) parameters --- */
