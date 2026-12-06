@@ -122,7 +122,7 @@ def load_suites(d):
             continue
         hdr = dict(kv.split("=", 1) for kv in lines[0].split() if "=" in kv)
         body = lines[1:]
-        runs.append({
+        r = {
             "bin": hdr.get("bin", "?"),
             "rc": int(hdr.get("rc", "-1")),
             "secs": int(hdr.get("secs", "0")),
@@ -131,7 +131,11 @@ def load_suites(d):
             "csv_lines": [l for l in body if l.startswith("test_csv_log:")],
             "passed": any("ALL TESTS PASSED" in l for l in body),
             "csvx": [l for l in body if l.startswith("csvx:")],
-        })
+        }
+        # exited non-zero without naming a failed test: a crash, a signal or
+        # the watchdog (run_<n>_full.log next to the record has the output)
+        r["abnormal"] = r["rc"] != 0 and not r["failed"]
+        runs.append(r)
     return runs
 
 
@@ -208,7 +212,8 @@ def analyze(root):
             "fail": 0, "first": collections.Counter(), "first_ws": collections.Counter(),
             "first_x": collections.Counter(), "cls": collections.Counter(),
             "suite_runs": 0, "suite_csv_fail": 0, "suite_other_fail": 0,
-            "tsuite_runs": 0, "tsuite_csv_fail": 0, "cpus": collections.Counter(),
+            "suite_abnormal": 0, "tsuite_runs": 0, "tsuite_csv_fail": 0,
+            "tsuite_abnormal": 0, "cpus": collections.Counter(),
             "os": collections.Counter(), "images": collections.Counter(),
             "examples": [], "dropped": 0, "flipped": 0, "bad_lines": 0,
             "errors": 0, "per_tag": collections.OrderedDict(),
@@ -260,9 +265,11 @@ def analyze(root):
                 A["suite_runs"] += 1
                 A["suite_csv_fail"] += bool(r["csv_failed"])
                 A["suite_other_fail"] += bool(set(r["failed"]) - set(r["csv_failed"]))
+                A["suite_abnormal"] += r["abnormal"]
             for r in j["tsuite"]:
                 A["tsuite_runs"] += 1
                 A["tsuite_csv_fail"] += bool(r["csv_failed"])
+                A["tsuite_abnormal"] += r["abnormal"]
             for name, rows in j["probe"].items():
                 for row in rows:
                     if row.get("skipped"):
@@ -311,6 +318,28 @@ def probe_cross(jobs):
     return {"compared": len(by), "differ": runners, "threads": threads}
 
 
+def suite_fails(a):
+    """test_csv_log failures in an arm's full-suite loops (stock and traced)"""
+    return a["suite_csv_fail"] + a["tsuite_csv_fail"]
+
+
+def runs_word(n):
+    return "%d run%s" % (n, "" if n == 1 else "s")
+
+
+def suite_note(a):
+    """an arm's full-suite loops in one phrase, for the verdict"""
+    if a["suite_runs"] + a["tsuite_runs"] == 0:
+        return "no full-suite runs"
+    s = ("test_csv_log failed in %d of %d stock and %d of %d traced full-suite runs"
+         % (a["suite_csv_fail"], a["suite_runs"], a["tsuite_csv_fail"], a["tsuite_runs"]))
+    ab = a["suite_abnormal"] + a["tsuite_abnormal"]
+    if ab:
+        s += ("; %s exited non-zero without naming a failed test (a crash or the "
+              "watchdog: read suite/ and tsuite/run_*_full.log)" % runs_word(ab))
+    return s
+
+
 def verdict(rep):
     lines = []
     arms = rep["arms"]
@@ -322,62 +351,117 @@ def verdict(rep):
     for name, a in arms.items():
         if a["jobs"] == 0:
             continue
+        note = suite_note(a)
+        mis = a["ws_mis"] + a["x_mis"]
+        h2 = "; in this no-LAPACK arm that counts for H2" if name == "nolapack" else ""
         if a["execs"] == 0:
             per_arm[name] = "no traced executions%s" % (
                 " (arm skipped: brew install openblas failed)" if a["skipped_jobs"] else "")
+            if a["suite_runs"] + a["tsuite_runs"]:
+                per_arm[name] += "; " + note
+                if suite_fails(a):
+                    per_arm[name] = "REPRODUCED IN THE FULL SUITES, NOT TRACED: " + per_arm[name] + h2
             continue
-        mis = a["ws_mis"] + a["x_mis"]
-        if mis == 0:
+        if mis == 0 and suite_fails(a):
+            per_arm[name] = (
+                "REPRODUCED IN THE FULL SUITES, NOT TRACED: %s, while none of the %d traced "
+                "executions differed%s" % (note, a["execs"], h2))
+        elif mis == 0:
             p = poisson_zero(a["execs"], CI_RATE)
             per_arm[name] = (
-                "no difference in %d executions (%d workspace pairs and %d against the job's "
-                "first execution); at the CI rate of about 2 in 1,180 one would expect %.1f "
-                "failing executions, and none at all with probability %.2g"
-                % (a["execs"], a["execs"], a["execs"], a["execs"] * CI_RATE, p))
+                "no difference in %d traced executions (%d workspace pairs and %d against the "
+                "job's first execution); at the CI rate of about 2 in 1,180 one would expect "
+                "%.2g failing executions and, if executions failed independently of each "
+                "other and of the runner, none at all with probability %.2g; %s"
+                % (a["execs"], a["execs"], a["execs"], a["execs"] * CI_RATE, p, note))
         else:
             parts = ", ".join("%s: %d" % ("class " + k, v) for k, v in sorted(a["cls"].items()))
             top = "; ".join("%s %s (%d)" % (k[0], k[1], v) for k, v in a["first"].most_common(4))
-            per_arm[name] = ("%d of %d executions differ between the workspaces, %d from the job's "
-                             "first execution; first divergences %s; most common: %s"
-                             % (a["ws_mis"], a["execs"], a["x_mis"], parts, top))
-    nl = arms.get("nolapack", {})
-    nl_mis = (nl.get("ws_mis", 0) + nl.get("x_mis", 0)) if nl else 0
+            per_arm[name] = ("%d of %d traced executions differ between the workspaces, %d from "
+                             "the job's first execution; first divergences %s; most common: %s; %s"
+                             % (a["ws_mis"], a["execs"], a["x_mis"], parts, top, note))
+    nl = arms.get("nolapack") or {}
+    nl_have = bool(nl.get("jobs")) and bool(nl.get("execs") or nl.get("suite_runs")
+                                            or nl.get("tsuite_runs"))
+    nl_mis = (nl["ws_mis"] + nl["x_mis"]) if nl_have else 0
+    nl_suite = suite_fails(nl) if nl_have else 0
     accel_i = sum(arms[a]["cls"].get("i", 0) for a in arms if a in ACCEL_ARMS)
-    ob_i = arms.get("openblas", {}).get("cls", {}).get("i", 0) if "openblas" in arms else 0
+    ob_i = arms["openblas"]["cls"].get("i", 0) if "openblas" in arms else 0
     n_ii = cls.get("ii", 0)
     n_iii = cls.get("iii", 0)
-    suite_fail = sum(a["suite_csv_fail"] + a["tsuite_csv_fail"] for a in arms.values())
-    if tot["execs"] == 0:
-        overall = "No traced executions were found: nothing to conclude."
-    elif n_ii or nl_mis:
-        overall = ("H2 is supported: SCS's own code gave different bits from equal inputs "
-                   "(%d first divergences of class ii; %d mismatching executions in the "
-                   "no-LAPACK arm). Skipping the comparison under USE_LAPACK is then NOT "
-                   "sufficient: look at the class ii steps above." % (n_ii, nl_mis))
+    suite_fail = sum(suite_fails(a) for a in arms.values())
+    runs = (sum(a["suite_runs"] for a in arms.values()),
+            sum(a["tsuite_runs"] for a in arms.values()))
+    fail_arms = [(name, a) for name, a in arms.items() if suite_fails(a)]
+    if fail_arms:
+        suites = ("In the full-suite loops test_csv_log failed in %s."
+                  % "; ".join("%s: %d of %d stock and %d of %d traced runs"
+                              % (name, a["suite_csv_fail"], a["suite_runs"],
+                                 a["tsuite_csv_fail"], a["tsuite_runs"])
+                              for name, a in fail_arms))
+    elif sum(runs):
+        suites = ("test_csv_log did not fail in any of the %d stock and %d traced full-suite "
+                  "runs." % runs)
+    else:
+        suites = "No full-suite runs were recorded."
+    traced = ("none of the %d traced executions differed" % tot["execs"] if tot["execs"]
+              else "no traced executions were recorded")
+    # the control, as the H1 and suite-only verdicts use it (there nl_mis and
+    # nl_suite are 0)
+    if not nl_have:
+        control = "the no-LAPACK arm has no results"
+    else:
+        control = ("the no-LAPACK arm had %s and no test_csv_log failure in %d stock and "
+                   "%d traced full-suite runs"
+                   % ("no mismatch in %d traced executions" % nl["execs"] if nl["execs"]
+                      else "no traced executions", nl["suite_runs"], nl["tsuite_runs"]))
+    if tot["execs"] == 0 and not suite_fail:
+        overall = ("No traced executions and no full-suite failures were found: nothing to "
+                   "conclude. %s" % suites)
+    elif n_ii or nl_mis or nl_suite:
+        if nl_have:
+            nl_part = ("in the no-LAPACK arm, which makes no BLAS/LAPACK call, %d traced "
+                       "executions differed and test_csv_log failed in %s of the full suites"
+                       % (nl_mis, runs_word(nl_suite)))
+        else:
+            nl_part = "the no-LAPACK arm has no results"
+        overall = ("H2 is supported: SCS's own code gave different bits. %d first divergences "
+                   "are of class ii (equal inputs, other result in SCS's code); %s. Skipping "
+                   "the comparison under USE_LAPACK is then NOT sufficient: look at the class "
+                   "ii steps and the no-LAPACK arm above. %s" % (n_ii, nl_part, suites))
     elif accel_i or ob_i:
         overall = ("H1 is supported: every first divergence is a library call with equal "
                    "inputs and other outputs (class i: %d in the Accelerate arms, %d in the "
-                   "OpenBLAS arm), none is SCS's own code (class ii: 0), and the no-LAPACK "
-                   "arm has no mismatch. The routines are listed per arm above; whether the "
-                   "addresses differed tells address-dependent rounding from call-to-call "
-                   "variation, which this data cannot split further into the library (H1) "
-                   "or the machine below it (H3). The fix that compares bit for bit only "
-                   "without USE_LAPACK covers this." % (accel_i, ob_i))
+                   "OpenBLAS arm), none is SCS's own code (class ii: 0), and %s. The "
+                   "routines are listed per arm above; whether the addresses differed tells "
+                   "address-dependent rounding from call-to-call variation, which this data "
+                   "cannot split further into the library (H1) or the machine below it (H3). "
+                   "The fix that compares bit for bit only without USE_LAPACK covers this. %s"
+                   % (accel_i, ob_i, control, suites))
     elif n_iii:
         overall = ("Only class iii divergences (%d): the call sequences part without an "
                    "earlier value difference, or the test failed with identical traces. Read "
-                   "the examples; neither H1 nor H2 is shown." % n_iii)
+                   "the examples; neither H1 nor H2 is shown. %s" % (n_iii, suites))
+    elif suite_fail:
+        overall = ("REPRODUCED IN THE FULL SUITES, NOT TRACED. %s But %s, so the trace cannot "
+                   "say whether the library or SCS's own code caused these failures. All of "
+                   "them are in arms built with USE_LAPACK (%s), which the fix PR covers, and "
+                   "%s: that is consistent with H1 but does not show it. Re-run the workflow "
+                   "(gh run rerun) to try to catch one in the trace; the output of each failed "
+                   "run is in suite/ or tsuite/run_*_full.log."
+                   % (suites, traced, ", ".join(name for name, _a in fail_arms), control))
     else:
-        overall = ("Not reproduced: no difference in %d traced executions over all arms, and "
-                   "%d test_csv_log failures in the full-suite loops. The data neither support "
-                   "nor rule out H1 or H2 on their own; see the probe for the library on these "
-                   "runners." % (tot["execs"], suite_fail))
+        overall = ("Not reproduced: no difference in %d traced executions over all arms. %s "
+                   "The data neither support nor rule out H1 or H2 on their own; see the probe "
+                   "for the library on these runners." % (tot["execs"], suites))
     pr = rep["probe_cross"]
     probe_note = ""
     probe_diffs = sum(len(a["probe_diffs"]) for a in arms.values())
     if probe_diffs:
         probe_note = ("The BLAS probe found %d shape/library/thread combinations that give other "
                       "bits at another address or on a repeat (listed above)." % probe_diffs)
+    elif not any(a["probe"] or a["probe_control"] for a in arms.values()):
+        probe_note = "No BLAS probe results were found."
     else:
         probe_note = "The BLAS probe found no shape that gives other bits at another address or on a repeat."
     if pr["differ"]:
@@ -387,9 +471,19 @@ def verdict(rep):
         probe_note += (" %d shapes gave other bits with one thread than with the default."
                        % len(pr["threads"]))
     lines.append(overall)
+    abn = [(name, a["suite_abnormal"] + a["tsuite_abnormal"]) for name, a in arms.items()
+           if a["suite_abnormal"] + a["tsuite_abnormal"]]
+    if abn:
+        lines.append("Full-suite runs that exited non-zero without naming a failed test (a "
+                     "crash or the watchdog; not counted above, read suite/ and "
+                     "tsuite/run_*_full.log): %s."
+                     % "; ".join("%s %s" % (name, runs_word(n)) for name, n in abn))
     lines.append(probe_note)
     missing = [name for name, a in arms.items() if a["jobs"] == 0]
-    if missing:
+    if len(rep["jobs"]) == 1:
+        lines.append("This covers one job only (the job summary); run analyze.py on all of the "
+                     "run's artifacts for the verdict over every arm.")
+    elif missing:
         lines.append("No results for: %s." % ", ".join(missing))
     return {"per_arm": per_arm, "overall": lines}
 
@@ -435,9 +529,11 @@ def print_report(rep, md):
             P("- first divergences (workspaces and cross-execution together):")
             for k, v in a["first"].most_common():
                 P("  - class %s, %s: %d" % (k[0], k[1], v))
-        P("- stock full suites: %d runs, test_csv_log failed in %d, other failures in %d"
-          % (a["suite_runs"], a["suite_csv_fail"], a["suite_other_fail"]))
-        P("- traced full suites: %d runs, test_csv_log failed in %d" % (a["tsuite_runs"], a["tsuite_csv_fail"]))
+        P("- stock full suites: %d runs, test_csv_log failed in %d, other tests failed in %d, "
+          "non-zero exit without a failed test in %d"
+          % (a["suite_runs"], a["suite_csv_fail"], a["suite_other_fail"], a["suite_abnormal"]))
+        P("- traced full suites: %d runs, test_csv_log failed in %d, non-zero exit without a "
+          "failed test in %d" % (a["tsuite_runs"], a["tsuite_csv_fail"], a["tsuite_abnormal"]))
         if a["probe"]:
             P("- probe: " + ", ".join("%s %d" % kv for kv in sorted(a["probe"].items())))
             for d in a["probe_diffs"][:20]:

@@ -65,9 +65,10 @@ applied, which `#include`s `csvx_rt.c` into `src/scs.c` and wraps
    summary.
 
 The job uploads everything it wrote as the artifact
-`csvlog-flake-<arm>-<shard>` (kept 30 days). Findings never make a job fail.
-A step fails only if the experiment itself cannot run (a build that does not
-compile, a driver that does not start).
+`csvlog-flake-<arm>-<shard>-attempt<n>` (kept 30 days; the attempt number
+keeps a re-run from colliding with an earlier attempt's artifacts).
+Findings never make a job fail. A step fails only if the experiment itself
+cannot run (a build that does not compile, a driver that does not start).
 
 ## Classes of the first difference
 
@@ -86,8 +87,11 @@ address-dependent rounding from call-to-call variation.
 ## Arms and allocation
 
 8 jobs on `macos-latest`, 40-minute limit, at most 4 at once. Each arm runs
-in 2 jobs (shards 1 and 2); the matrix order starts shard 1 of every arm
-first, so the two shards of an arm normally run at different times.
+in 2 jobs (shards 1 and 2). Shard is the first matrix key, so if GitHub
+starts the matrix in order, as it usually does, shard 1 of every arm runs
+first and the two shards of an arm run at different times, likely on
+different machines. That is not guaranteed; `env.txt` records the runner
+name either way.
 
 | arm | builds (traced and stock) | trace variants | processes per variant per job |
 |---|---|---|---|
@@ -125,13 +129,28 @@ workspaces and against the job's first execution, the first differences by
 class and routine or step, the full-suite loops and the probe, then a
 verdict per arm and overall:
 
-- any class ii, or any mismatch in the nolapack arm: **H2**;
+- any class ii, any traced mismatch in the nolapack arm, or any
+  `test_csv_log` failure in the nolapack arm's full suites: **H2** (the fix
+  PR, which keeps the bit-for-bit comparison only without USE_LAPACK, is
+  then not sufficient);
 - class i only, in the Accelerate or OpenBLAS arms: **H1** (with the
   addresses, which separate address from call-to-call variation; H1 and H3
   cannot be told apart from inside the process);
 - class iii only: neither is shown, read the examples;
-- no difference: not reproduced, with the probability of seeing none at the
-  CI rate.
+- no traced difference, but `test_csv_log` failed in the full suites of a
+  USE_LAPACK arm: **reproduced in the full suites, not traced**, naming the
+  arms. That is consistent with H1 but does not show it;
+- no difference anywhere: not reproduced. Each arm's line gives the
+  probability of seeing none at the CI rate if executions failed
+  independently; if the flake depends on the runner machine or on the
+  full-suite context, that number is far too small.
+
+Full-suite runs that exit non-zero without naming a failed test (a crash or
+the watchdog) are listed separately; their output is in
+`suite/run_<n>_full.log` or `tsuite/run_<n>_full.log`.
+
+Each job's summary on GitHub is the same report for that job alone; the
+verdict over every arm needs all the artifacts.
 
 One job's directory (`$RUNNER_TEMP/csvx/out`, the artifact) holds:
 
@@ -148,6 +167,19 @@ One job's directory (`$RUNNER_TEMP/csvx/out`, the artifact) holds:
 
 To see the records around a difference:
 `python3 analyze.py --dump dumps/dump_<tag>_0.bin ref/<tag>.bin`.
+
+### Repeating the run
+
+A null result is weak. The stock suite loop, the only place a flake that
+needs the untraced binaries can show, ran 7 to 9 suites a minute on an
+Apple M4, so about 35 to 45 in its 5 minutes on a runner as fast, split
+over 2 or 4 binaries; and the 4 Accelerate jobs sample only 4 runner
+machines. Repeat with `gh run rerun <run-id> -R cvxgrp/scs` or another push
+to the branch. Each attempt's artifacts carry its number; download all of
+them into one directory (check that every attempt is there) and
+`analyze.py` adds them up. `workflow_dispatch` does not work here: GitHub
+dispatches only workflows whose file is on the default branch, and this one
+never will be.
 
 ## Running it locally
 

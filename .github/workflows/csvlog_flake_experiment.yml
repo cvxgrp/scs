@@ -18,6 +18,9 @@ name: csvlog flake experiment
 on:
   push:
     branches: [claude/csvlog-flake-experiment]
+  # Inert on this branch: GitHub dispatches only workflows whose file is on
+  # the default branch, and this one never will be. Repeat a run with
+  # `gh run rerun <run-id>` or another push.
   workflow_dispatch:
 
 permissions:
@@ -35,7 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       # at most 4 of the 8 macOS jobs at once, leaving runners for other CI;
-      # shard is the first key so that each wave holds every arm once
+      # shard is the first key so that GitHub, which usually starts a matrix
+      # in order, starts shard 1 of every arm first (not guaranteed; env.txt
+      # records the runner either way)
       max-parallel: 4
       matrix:
         shard: [1, 2]
@@ -67,13 +72,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # information only: nothing here may fail the job
       - name: Runner (CPU, model, cores, memory, macOS, image)
         timeout-minutes: 2
         run: |
-          sysctl machdep.cpu.brand_string hw.model hw.ncpu hw.memsize
-          sw_vers
+          sysctl machdep.cpu.brand_string hw.model hw.ncpu hw.memsize || true
+          sw_vers || true
           echo "ImageOS=${ImageOS:-} ImageVersion=${ImageVersion:-}"
-          bash "$R" info
+          bash "$R" info || echo "::warning::run_arm.sh info failed (env.txt may be incomplete)"
 
       - name: Install OpenBLAS (openblas arm; skips the arm if it fails)
         id: brew
@@ -127,7 +133,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: csvlog-flake-${{ matrix.arm }}-${{ matrix.shard }}
+          # the attempt keeps a re-run (gh run rerun) from colliding with
+          # the artifacts of an earlier attempt
+          name: csvlog-flake-${{ matrix.arm }}-${{ matrix.shard }}-attempt${{ github.run_attempt }}
           path: ${{ runner.temp }}/csvx/out
           retention-days: 30
           if-no-files-found: warn

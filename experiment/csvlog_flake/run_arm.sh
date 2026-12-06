@@ -97,6 +97,7 @@ step_info() {
     echo "ImageOS: ${ImageOS:-}"
     echo "ImageVersion: ${ImageVersion:-}"
     echo "runner: ${RUNNER_NAME:-} ${RUNNER_ARCH:-}"
+    echo "run: ${GITHUB_RUN_ID:-} attempt ${GITHUB_RUN_ATTEMPT:-}"
     echo "cc: $(cc --version | head -1)"
     echo "sdk: $(xcrun --show-sdk-version 2>/dev/null)"
     echo "machdep.cpu.features: $(sysctl -n machdep.cpu.features 2>/dev/null)"
