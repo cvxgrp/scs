@@ -54,8 +54,15 @@
  * (375 iterations on both, then 101 without logging and 100 with, where
  * Build and Test's other double-precision macOS runs with Accelerate of the
  * same code took 100 on both). A probe of the BLAS's dot products, 2-norms
- * and axpy at 16 addresses had passed in both. What varied was not
- * identified. One differing bit moves this instance as much as the #563 bug
+ * and axpy at 16 addresses had passed in both; it did not cover dsyev or
+ * dgemv. When this was written, macos-latest jobs ran on Apple M1 and M2 Pro
+ * runners. In experiment run 47686694474, Accelerate on an M2 Pro gave other
+ * bits for the same input at other addresses (not on a repeat at one address)
+ * in dsyev at n = 71, 89 and 90 and in dgemv at 501 by 10, sizes at which
+ * eigCG and Anderson acceleration call them in this test on M1 runners, where
+ * none of this test's calls did. Both failing jobs ran on the less common
+ * kind of runner (other tests print other numbers there), very probably the
+ * M2 Pro. One differing bit moves this instance as much as the #563 bug
  * did (on an Apple M4, a 1-ulp change in b and c moved x, y and s by 1e-4 to
  * 1e-1, relative, and changed the iteration counts, while the bug moved them
  * by 3e-5 to 2e-2), so no tolerance or iteration count can stand in for bit
