@@ -36,10 +36,12 @@
  *
  * The tests read what happened at each iteration from the CSV log
  * (log_csv_filename): the scale and the counts of accepted and rejected AA
- * steps. Logging does not change the iterates (test_csv_log: the CG
- * tolerance, like the refinement's, is saved at the checks), so these are
- * the trajectories of unlogged solves too; and the structure asserted below
- * holds on any trajectory.
+ * steps. Logging does not change the iterates: the CG tolerance, like the
+ * refinement's, is saved at the checks, and AA never reads the residuals.
+ * test_csv_log checks that bit for bit only in builds without USE_LAPACK,
+ * which have no AA; with AA it rests on the code (see test_csv_log.h). So
+ * these are the trajectories of unlogged solves too; and the structure
+ * asserted below holds on any trajectory.
  *
  * The three tests that read the log (all but test_aa_vetted_huestis) are
  * skipped with the dense solver, which refactors an n x n matrix at every
