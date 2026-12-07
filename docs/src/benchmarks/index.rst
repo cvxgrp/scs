@@ -296,13 +296,20 @@ including any presolve, factorization and GPU transfer, but not reading the
 problem from disk. The time limits are 300 s for QPs and LPs, 900 s for SDPs
 and 1800 s for the Mittelmann LPs, passed to each solver's own time-limit
 setting where it has one (PIQP, ProxQP, SDPA and CVXOPT have none, and the
-harness stops them); a solve counts only if it finished within the limit plus
-a 60 s grace. A performance profile shows the fraction of the problems each
-solver solves within a factor :math:`\tau` of the fastest solver on each
-problem, so the height of a curve at the right edge is the solver's success
-rate. The shifted geometric mean uses a shift of 10 s and charges each failure
-three times the time limit, more than any successful solve costs. Times below
-10 ms are floored at 10 ms before computing ratios.
+harness stops them); a solve counts only if its time is at most 1.01 times the
+limit (3 s over at 300 s, 9 s at 900 s, 18 s at 1800 s), whatever status it
+reported (``LATE_GRACE`` in the harness's ``tools/make_figures.py``). A solver
+that stops itself at its limit reports a time-limit status and fails anyway;
+the 1% admits a solve that converges on the iteration that crosses the limit
+(solvers check the clock only between iterations), or a stop at the limit whose
+point passes the independent check. A solver that ignores its limit gets the
+same 1%, which is kept that small so it cannot buy much. A performance profile
+shows the fraction of the problems each solver solves within a factor
+:math:`\tau` of the fastest solver on each problem, so the height of a curve at
+the right edge is the solver's success rate. The shifted geometric mean uses a
+shift of 10 s and charges each failure three times the time limit, more than
+any successful solve costs. Times below 10 ms are floored at 10 ms before
+computing ratios.
 
 **Hardware.** Every solve ran on Modal, on one CPU type for the CPU solvers
 and one GPU type for the GPU solvers, so that no solver's times depend on
