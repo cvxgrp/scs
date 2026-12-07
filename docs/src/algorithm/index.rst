@@ -144,10 +144,28 @@ found :math:`x \in \mathbf{R}^n`, :math:`s \in \mathbf{R}^m`, and :math:`y \in
 .. math::
   r_g := |x^\top Px + c^\top x + b^\top y| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(|x^\top P x|, |c^\top x|, |b^\top y|),
 
+* Box cone row: if the cone has a :ref:`box cone <cones>` of size two or
+  more, its first row :math:`i`, the one for :math:`t`, must also pass the
+  primal test on its own entries:
+
+.. math::
+  |(Ax + s - b)_i| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(|(Ax)_i|, |s_i|, |b_i|)
+
 where :math:`\epsilon_\mathrm{abs} \geq 0` and :math:`\epsilon_\mathrm{rel} \geq 0` are
 user defined :ref:`settings <settings>`. The :math:`\ell_\infty` norm
 here can be changed to other norms by changing the definition of :code:`NORM` in
 the :code:`include/glbopts.h` file.
+
+Every bound of the box cone is scaled by :math:`t`, so an error in its row
+meets each bound only up to that error times the bound. The primal residual
+weighs that error against the largest entry of :math:`Ax`, :math:`s` and
+:math:`b`, which can be orders of magnitude larger than the row's own entries.
+In the box cone's usual form, :math:`l \leq a^\top x \leq u` written with a
+zero row of :math:`A` for :math:`t` and :math:`b_i = 1`, the row's test reads
+:math:`|1 - t| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(1, t)`.
+The reported :code:`res_pri` is the residual of the whole primal test only, so
+a solve can go on while :code:`res_pri` is within its tolerance, until the
+box cone's row passes too.
 
 Infeasibility
 -------------

@@ -288,3 +288,88 @@ static const char *test_box_t_weight_stop(void) {
   scs_free(stgs);
   return fail;
 }
+
+/* The box cone's t row must pass SCS's primal test on its own terms, not only
+ * as part of the whole residual (has_converged, box_t_row_converged). HS76 in
+ * the box form above, with one more box row, s = 1e4 (x1 + x2 + x3 + x4) <=
+ * 1e6, which is never active (the optimum has x1 + x2 + x3 + x4 = 32 / 11):
+ * it makes ||A x|| about 3e4, so the whole residual is allowed about 30 times
+ * eps, while the t row's own entries are of order 1. At eps 1e-3, judged
+ * only by the whole residual, SCS stopped at iteration 200 with t = 1 +
+ * 1.2e-2, six times the t row's allowance of 2e-3, and the objective 1.6e-3
+ * below the optimum (macOS arm64, clang, QDLDL without LAPACK, at the
+ * default scale and 3 ulps below it); with the row's own test it stops at
+ * iteration 225 with t within 4e-6 of 1. The test checks the row's own
+ * inequality at the returned point, which the stopping test guarantees on
+ * every platform, with 1% slack for the rounding of recomputing it here. */
+static const char *test_box_t_row_check(void) {
+  ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+  ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+  ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+  ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+  ScsMatrix *A = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+  ScsMatrix *P = (ScsMatrix *)scs_calloc(1, sizeof(ScsMatrix));
+  ScsInfo info = {0};
+  scs_int exitflag;
+  scs_float res_t, allow_t, one = 1.;
+  const scs_float big = 1e4, eps = 1e-3;
+  /* rows 0 to 7 as HS76_BOX; row 8 holds -big in every column */
+  scs_float Ax[18] = {-1., -3., -1., 0., -2., -1., -1., -1., 0.,
+                      -1., -2., -4., -1., 0., -1., 1.,  -1., 0.};
+  scs_int Ai[18] = {1, 2, 4, 8, 1, 2, 3, 5, 8, 1, 2, 3, 6, 8, 1, 2, 7, 8};
+  scs_int Ap[5] = {0, 4, 9, 14, 18};
+  scs_float b[9] = {1., 0., 0., 0., 0., 0., 0., 0., 0.};
+  scs_float bl[8] = {-INFINITY, -INFINITY, 1.5, 0., 0., 0., 0., -INFINITY};
+  scs_float bu[8] = {5.,       4.,       INFINITY, INFINITY,
+                     INFINITY, INFINITY, INFINITY, 100. * big};
+  scs_int j;
+  for (j = 0; j < 4; ++j) {
+    Ax[Ap[j + 1] - 1] = -big;
+  }
+  A->x = Ax;
+  A->i = Ai;
+  A->p = Ap;
+  A->m = 9;
+  A->n = 4;
+  P->x = hs76_Px;
+  P->i = hs76_Pi;
+  P->p = hs76_Pp;
+  P->m = 4;
+  P->n = 4;
+  d->m = 9;
+  d->n = 4;
+  d->A = A;
+  d->P = P;
+  d->b = b;
+  d->c = hs76_c;
+  k->bsize = 9;
+  k->bl = bl;
+  k->bu = bu;
+  scs_set_default_settings(stgs);
+  stgs->eps_abs = eps;
+  stgs->eps_rel = eps;
+  stgs->verbose = 0;
+
+  exitflag = scs(d, k, stgs, sol, &info);
+
+  /* row 0 of A is zero and b_0 = 1; s is returned with tau divided out */
+  res_t = ABS(sol->s[0] - one);
+  allow_t = eps + eps * MAX(one, ABS(sol->s[0]));
+  scs_printf("test_box_t_row_check: %li iterations, t - 1 = %.3e, the t row's "
+             "allowance %.3e, objective error %.3e\n",
+             (long)info.iter, sol->s[0] - one, allow_t,
+             ABS(info.pobj - HS76_OPT));
+
+  mu_assert("test_box_t_row_check: expected SCS_SOLVED",
+            exitflag == SCS_SOLVED);
+  mu_assert_less("test_box_t_row_check: the t row's residual", res_t,
+                 (scs_float)1.01 * allow_t);
+
+  SCS(free_sol)(sol);
+  scs_free(A);
+  scs_free(P);
+  scs_free(d);
+  scs_free(k);
+  scs_free(stgs);
+  return SCS_NULL;
+}
