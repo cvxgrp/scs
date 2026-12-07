@@ -251,8 +251,26 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * per-row multipliers (DIAG_SCALE_MULT_MIN/MAX) act around this base. */
 #define ZERO_CONE_RY_FACTOR (1000.)
 
-/* BOX_T_RY_FACTOR: the weight of the box cone's first entry t. It is an
- * equality row's, ZERO_CONE_RY_FACTOR (1000), in single and double precision.
+/* BOX_T_RY_FACTOR: the weight of the box cone's first entry t: 300, in single
+ * and double precision, 0.3 times an equality row's (ZERO_CONE_RY_FACTOR).
+ *
+ * 300 since the t row got its own stopping test (box_t_row_converged in
+ * src/scs.c). On the 985 runs below (the 492 problems at eps 1e-4 and 1e-6,
+ * plus QPLIB 8515 at 1e-4), one run each at the default start, with the
+ * test, KKT-checked at 10 x eps, on 64-bit ARM Linux:
+ *
+ *  factor  solved  pen. SGM [95%]        infeas. certs  rejected
+ *      10     913  1.141 [1.058, 1.249]        49           22
+ *      30     919  1.071 [1.003, 1.159]        49           23
+ *     100     920  1.081 [1.005, 1.184]        49           24
+ *     300     926  0.984 [0.912, 1.061]        52           21
+ *    1000     926  1                           50           21
+ *
+ * (Without the test, 1000 solved 924.) 300 and 1000 tie in solves (7
+ * gained, 7 lost); 300 is within noise of 1000 in time, verifies more
+ * infeasibility certificates, and leaves tau less pinned (below). The
+ * paragraphs that follow describe the weight and the earlier sweep, which
+ * ran without the test and chose 1000.
  *
  * What it is. The R_y entry (rho_y) of t is 1 / (BOX_T_RY_FACTOR * scale),
  * where a row of any cone other than the zero cone gets 1 / scale; with
@@ -261,7 +279,7 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * size 2 or more. A box cone of size 1 is t >= 0 alone, a nonnegative entry
  * with no bounds, and keeps 1 / scale.
  *
- * Why an equality row's weight. In the box cone's usual form, l <= a'x <= u
+ * Why a weight near an equality row's. In the box cone's usual form, l <= a'x <= u
  * is written as (1, b - A x) in {(t, s) : t l <= s <= t u}: the row of A for
  * t is zero and its b entry is 1, so the row says s_t = tau, an equality,
  * although t is a cone entry. Weighted like an inequality row (1 / scale, as
@@ -363,7 +381,7 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * than 1000 on the confirming half (sign test p = 0.031; 11 fewer over all,
  * p = 0.061), and 16 to 21 fewer than 100, 1e4 and 1e5 (p <= 0.0025).
  *
- * Why 1000. With 100 to 1e5 within noise, the choice is holistic. 1000 is
+ * Why 1000 then (before the t row's test). With 100 to 1e5 within noise, the choice is holistic. 1000 is
  * the weight of an equality row, which the t row is, rather than a value
  * picked as the best of six on the same data: the ensembles shrank the
  * default-start gains of 100, 1e4 and 1e5 over 1000 (+5, +7 and +10 solved)
@@ -437,7 +455,7 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * stopping test (box_t_row_converged in src/scs.c), which moves no iterate
  * but changes where runs with a box cone stop, so the solved, rejected, time
  * and |t - 1| figures are without it. */
-#define BOX_T_RY_FACTOR (ZERO_CONE_RY_FACTOR)
+#define BOX_T_RY_FACTOR (300.)
 
 /* --- Anderson Acceleration (AA) parameters --- */
 /* Default AA type: 1 = type-I (better empirical performance, default),
