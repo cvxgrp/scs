@@ -149,7 +149,7 @@ found :math:`x \in \mathbf{R}^n`, :math:`s \in \mathbf{R}^m`, and :math:`y \in
   primal test on its own entries:
 
 .. math::
-  |(Ax + s - b)_i| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(|(Ax)_i|, |s_i|, |b_i|)
+  |(Ax + s - b)_i| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(|(Ax)_i|, |s_i|, |b_i|),
 
 where :math:`\epsilon_\mathrm{abs} \geq 0` and :math:`\epsilon_\mathrm{rel} \geq 0` are
 user defined :ref:`settings <settings>`. The :math:`\ell_\infty` norm
@@ -163,9 +163,14 @@ weighs that error against the largest entry of :math:`Ax`, :math:`s` and
 In the box cone's usual form, :math:`l \leq a^\top x \leq u` written with a
 zero row of :math:`A` for :math:`t` and :math:`b_i = 1`, the row's test reads
 :math:`|1 - t| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(1, t)`.
-The reported :code:`res_pri` is the residual of the whole primal test only, so
-a solve can go on while :code:`res_pri` is within its tolerance, until the
-box cone's row passes too.
+Like the other tests, this one has an absolute part, so if :math:`|b_i|` and
+the row's other entries are at or below :math:`\epsilon_\mathrm{abs}` it holds
+:math:`t` only to :math:`\epsilon_\mathrm{abs}`; pose the row with entries of
+order one, as the usual form does. The reported :code:`res_pri` is the
+residual of the whole primal test only, so a solve can go on while
+:code:`res_pri`, :code:`res_dual` and :code:`gap` are all within their
+tolerances, until the box cone's row passes too, and a solve that reaches
+:code:`max_iters` in that state ends inaccurate.
 
 Infeasibility
 -------------

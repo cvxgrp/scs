@@ -680,8 +680,13 @@ static void populate_residual_struct(ScsWork *w, scs_int iter) {
  * in the original (unnormalized) data, like the primal test, with tau > 0
  * (the caller checks). In the box cone's usual form (row i of A zero and
  * b_i = 1) it reads |1 - t| <= eps_abs + eps_rel * max(1, t), where t is s_i
- * scaled by 1 / tau as SCS returns it. Returns 1 if the row passes or there
- * is no such row. */
+ * scaled by 1 / tau as SCS returns it. Like SCS's other tests it has an
+ * absolute part, so when |b_i| and the row's other entries are at or below
+ * eps_abs it holds t only to eps_abs: pose the row with entries of order one,
+ * as the usual form does. The comparison is <=, not <, so that a row whose
+ * entries are all exactly zero (b_i = 0, row i of A zero, t = 0) passes with
+ * eps_abs = 0; it is false on NaN. Returns 1 if the row passes or there is
+ * no such row. */
 static scs_int box_t_row_converged(const ScsWork *w, scs_float eps_abs,
                                    scs_float eps_rel) {
   const ScsResiduals *r = w->r_orig;
@@ -695,7 +700,7 @@ static scs_int box_t_row_converged(const ScsWork *w, scs_float eps_abs,
   terms_t = MAX(MAX(ABS(w->b_orig[i]) * r->tau, ABS(w->xys_orig->s[i])),
                 ABS(r->ax[i])) /
             r->tau;
-  return isless(res_t, eps_abs + eps_rel * terms_t);
+  return islessequal(res_t, eps_abs + eps_rel * terms_t);
 }
 
 static scs_int has_converged(ScsWork *w, scs_int iter) {

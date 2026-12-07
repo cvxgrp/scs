@@ -292,16 +292,20 @@ static const char *test_box_t_weight_stop(void) {
 /* The box cone's t row must pass SCS's primal test on its own terms, not only
  * as part of the whole residual (has_converged, box_t_row_converged). HS76 in
  * the box form above, with one more box row, s = 1e4 (x1 + x2 + x3 + x4) <=
- * 1e6, which is never active (the optimum has x1 + x2 + x3 + x4 = 32 / 11):
- * it makes ||A x|| about 3e4, so the whole residual is allowed about 30 times
- * eps, while the t row's own entries are of order 1. At eps 1e-3, judged
- * only by the whole residual, SCS stopped at iteration 200 with t = 1 +
- * 1.2e-2, six times the t row's allowance of 2e-3, and the objective 1.6e-3
- * below the optimum (macOS arm64, clang, QDLDL without LAPACK, at the
- * default scale and 3 ulps below it); with the row's own test it stops at
- * iteration 225 with t within 4e-6 of 1. The test checks the row's own
- * inequality at the returned point, which the stopping test guarantees on
- * every platform, with 1% slack for the rounding of recomputing it here. */
+ * 1e6, which is never active (the optimum has x1 + x2 + x3 + x4 = 32 / 11): it
+ * makes ||A x|| about 2.9e4, so the whole residual is allowed about 2.9e4 times
+ * eps (about 290 at eps 1e-2), while the t row's own entries are of order 1. At
+ * eps 1e-2, judged only by the whole residual, SCS stopped at 125 to 150
+ * iterations with t = 1 + 0.13 to 1 + 0.42, 6 to 17 times the t row's allowance
+ * of about 2e-2, and the objective 0.10 to 0.53 below the optimum of -4.68
+ * (macOS arm64, clang, double: QDLDL and CG without LAPACK, and Accelerate,
+ * each at the default scale and 1 and 2 ulps either side of it); with the row's
+ * own test, at the default scale, the three stop at 200 to 225 iterations
+ * with t within 1.3e-2 of 1. In single precision SCS met the row's test without the
+ * check (t within 3.1e-4 of 1), so there the test cannot tell the two apart.
+ * Measured with BOX_T_RY_FACTOR at 1000. The test checks the row's own
+ * inequality at the returned point, which the stopping test guarantees on every
+ * platform, with 1% slack for the rounding of recomputing it here. */
 static const char *test_box_t_row_check(void) {
   ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
   ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
@@ -312,7 +316,7 @@ static const char *test_box_t_row_check(void) {
   ScsInfo info = {0};
   scs_int exitflag;
   scs_float res_t, allow_t, one = 1.;
-  const scs_float big = 1e4, eps = 1e-3;
+  const scs_float big = 1e4, eps = 1e-2;
   /* rows 0 to 7 as HS76_BOX; row 8 holds -big in every column */
   scs_float Ax[18] = {-1., -3., -1., 0., -2., -1., -1., -1., 0.,
                       -1., -2., -4., -1., 0., -1., 1.,  -1., 0.};

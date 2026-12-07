@@ -137,7 +137,8 @@ so on problems with large bounds SCS could report solved while a bound was
 violated by more than the tolerance. With the equality weight the box
 projection, whose metric weighs :math:`t` by :math:`1 / \rho_y`, and the
 linear system both hold :math:`t` to :math:`\tau` about as tightly as an
-equality.
+equality. Whatever the weight, a solve also stops only when the :math:`t` row
+passes the primal test on its own entries (see :ref:`termination`).
 
 Why 1000: in a sweep of the factor from 1 to :math:`10^5` over 492
 benchmark problems (483 of them with box cones), with every status checked
@@ -299,7 +300,10 @@ threshold <termination>`, with :math:`\tau` multiplied through:
 .. math::
    d^k_d = \frac{\|Px + A^\top y + c \tau\|}{\epsilon_\mathrm{abs} \tau + \epsilon_\mathrm{rel} \max(\|Px\|, \|A^\top y\|, \|c \tau \|)}
 
-so a value of one or less means that residual would pass the test. By default
+so a value of one or less means that residual would pass the test (with a
+box cone, the :math:`t` row's own test of the :ref:`termination criteria
+<termination>` is not part of :math:`d^k_p`, so a solve can continue with both
+distances at or below one). By default
 we use the :math:`\ell_\infty` norm for these quantities, which can be changed
 using the :code:`SCALE_NORM` constant in :code:`include/glbopts.h`. The second
 measure is the residuals themselves, :math:`\tilde r^k_p` and

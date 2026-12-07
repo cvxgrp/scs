@@ -433,7 +433,10 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * and no change to the box cone moves iterates at default settings: #571's
  * is for normalize = 0 only, where bounds of 1e15 and above are now taken
  * as infinite, as with normalize = 1. Dual2_5000 ran on #566 (75cb5f73), at
- * default settings. */
+ * default settings. All of the numbers above predate the t row's own
+ * stopping test (box_t_row_converged in src/scs.c), which moves no iterate
+ * but changes where runs with a box cone stop, so the solved, rejected, time
+ * and |t - 1| figures are without it. */
 #define BOX_T_RY_FACTOR (ZERO_CONE_RY_FACTOR)
 
 /* --- Anderson Acceleration (AA) parameters --- */
