@@ -36,7 +36,7 @@ the following fields.
      - Dual objective
    * - :code:`res_pri`
      - :code:`scs_float`
-     - Primal residual (see :ref:`termination conditions <termination>`)
+     - Primal residual (see :ref:`termination conditions <termination>`). With a box cone, the solve also needs the box cone's :math:`t` row to pass on its own, which this value does not show
    * - :code:`res_dual`
      - :code:`scs_float`
      - Dual residual (see :ref:`termination conditions <termination>`)

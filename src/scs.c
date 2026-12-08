@@ -665,6 +665,44 @@ static void populate_residual_struct(ScsWork *w, scs_int iter) {
 
 /* ==================== Convergence Checking ========================= */
 
+/* The box cone's t row, on its own terms. A box cone of size 2 or more,
+ * {(t, s) : t l <= s <= t u}, starts at row i = z + l, and every bound of
+ * its other rows is scaled by t. So an error in the t row, r_i, meets each
+ * bound only up to |r_i| times the bound. The primal test in has_converged
+ * weighs ||r|| against the largest entry of b, s and A x, which can be many
+ * orders of magnitude larger than the t row's own entries: a problem whose
+ * other rows are of order 1e4 can stop with t at 0 where the row says 1.
+ * This applies the same test to row i alone, against its own entries:
+ *
+ *   |(A x + s - b tau)_i| / tau <=
+ *       eps_abs + eps_rel * max(|b_i| tau, |s_i|, |(A x)_i|) / tau,
+ *
+ * in the original (unnormalized) data, like the primal test, with tau > 0
+ * (the caller checks). In the box cone's usual form (row i of A zero and
+ * b_i = 1) it reads |1 - t| <= eps_abs + eps_rel * max(1, t), where t is s_i
+ * scaled by 1 / tau as SCS returns it. Like SCS's other tests it has an
+ * absolute part, so when |b_i| and the row's other entries are at or below
+ * eps_abs it holds t only to eps_abs: pose the row with entries of order one,
+ * as the usual form does. The comparison is <=, not <, so that a row whose
+ * entries are all exactly zero (b_i = 0, row i of A zero, t = 0) passes with
+ * eps_abs = 0; it is false on NaN. Returns 1 if the row passes or there is
+ * no such row. */
+static scs_int box_t_row_converged(const ScsWork *w, scs_float eps_abs,
+                                   scs_float eps_rel) {
+  const ScsResiduals *r = w->r_orig;
+  scs_int i;
+  scs_float res_t, terms_t;
+  if (w->k->bsize < 2) {
+    return 1;
+  }
+  i = w->k->z + w->k->l;
+  res_t = ABS(r->ax_s_btau[i]) / r->tau;
+  terms_t = MAX(MAX(ABS(w->b_orig[i]) * r->tau, ABS(w->xys_orig->s[i])),
+                ABS(r->ax[i])) /
+            r->tau;
+  return islessequal(res_t, eps_abs + eps_rel * terms_t);
+}
+
 static scs_int has_converged(ScsWork *w, scs_int iter) {
   scs_float abs_xt_p_x, abs_ctx, abs_bty;
   scs_float nm_s, nm_px, nm_aty, nm_ax;
@@ -691,7 +729,8 @@ static scs_int has_converged(ScsWork *w, scs_int iter) {
     drl = MAX(MAX(w->nm_c_orig * r->tau, nm_px), nm_aty) / r->tau;
     if (isless(r->res_pri, eps_abs + eps_rel * prl) &&
         isless(r->res_dual, eps_abs + eps_rel * drl) &&
-        isless(r->gap, eps_abs + eps_rel * grl)) {
+        isless(r->gap, eps_abs + eps_rel * grl) &&
+        box_t_row_converged(w, eps_abs, eps_rel)) {
       return SCS_SOLVED;
     }
   }

@@ -60,7 +60,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 143
+#define MU_TOTAL_TESTS 144
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -273,6 +273,7 @@ static void all_tests(void) {
   mu_run_test(test_box_t_weight_r_y);
   mu_run_test(test_box_t_weight_no_box);
   mu_run_test(test_box_t_weight_stop);
+  mu_run_test(test_box_t_row_check);
   mu_run_test(test_box_proj_kink_trap);
   mu_run_test(test_box_proj_optimality);
   mu_run_test(test_box_normalize_unscaled);
