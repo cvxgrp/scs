@@ -329,10 +329,12 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * pins tau less: the t row's term in tau's update is 0.3 times 1000's. It
  * holds t a little less tightly: the 90th percentile of |t - 1| where SCS
  * stops is 9.0e-6 against 5.5e-6 at eps 1e-4, and 1.4e-7 against 5.1e-8 at
- * 1e-6. Neither the certificates nor 8515 carried over to the CPU suite below
- * (MKL): there 300 got no certificate on cplex1, 1000 without the test
- * certified vol1 at eps 1e-6 and 1e-8 where 300 reached 1,000,000 iterations,
- * and 8515 went the other way (1000 solved it, 300 reached the time limit).
+ * 1e-6. Neither the certificates nor 8515 carried over to the suites below:
+ * there 300, 1000 and SCS 3.3.2 all certified cplex1 at each eps; vol1 went
+ * to 1000 without the test on the CPU (eps 1e-6 and 1e-8, where 300 reached
+ * 1,000,000 iterations) and both ways on the GPU (vol1 bullet below); and
+ * 8515 went the other way on the CPU (1000 solved it, 300 reached the time
+ * limit) and to the time limit for both on the GPU.
  *
  * Then 8 more starts (the initial scale moved by +-1 to +-4 ulps) for the
  * candidates, 1000 without the test and 30, 100, 300 and 1000 with it, on
@@ -378,6 +380,34 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * That comparison also includes #569 to #575 and ran on another day's
  * containers.
  *
+ * On the GPU suite (the same problems and settings with cuDSS on an NVIDIA
+ * A100), 300 with the test against 1000 without solved 636 against 632 of 675
+ * problems at eps 1e-4 (4 gained), 516 against 514 of 548 at 1e-5 (2 lost, 4
+ * gained), 572 against 574 of 634 at 1e-6 (5 lost, 3 gained) and 27 against 26
+ * of 29 at 1e-8 (1 gained), each within noise, with a penalized SGM of the
+ * time 1.018 times 1000's [0.985, 1.051]. Both solved more than SCS 3.3.2 at
+ * 1e-4 to 1e-6 (628, 504 and 548; 26 at 1e-8). The Mittelmann LPs took longer
+ * at 300 (1.139 times 1000's time [1.013, 1.311]; 27 of 37 solved by both at
+ * 1e-4, 25 against 26 of 37 at 1e-5), from more iterations, not slower ones,
+ * and three runs carry it (without them the ratio is 1.024). fhnw-binschedule1
+ * at eps 1e-4 and 1e-5 ran to the 1,800 s limit (7,375 and 7,150 iterations)
+ * against 152 s and 192 s (500 and 675). Its points there pass the check with
+ * a worst relative residual of 1.6e-7 and 3.1e-6, inside the requested eps
+ * (about 600 and 3 times), which fits the t row's test holding the stop, as on
+ * greenbeb below (no Mittelmann LP is in the screen to test it). On the CPU it
+ * moved the same way at 1e-5 (the limit against 308 s, residual 5.0e-6) but
+ * not at 1e-4 (327 s against 322 s); at 1e-5 SCS 3.3.2 also ran to the limit
+ * on both, with points outside the requested eps. supportcase10 at 1e-5
+ * reached the limit unsolved against 259 s (on the CPU, the limit at both).
+ * The GPU suite has one run per problem and cuDSS is not reproducible run to
+ * run, so that one is not separated from run-to-run variation. The suite has
+ * this problem twice: on the CPU the two copies took the same iterations at
+ * 1e-4 (2,725 at 300, 3,625 at 1000), on the GPU they did not (2,625 and
+ * 3,850 at 300, 3,125 and 2,675 at 1000), and at 1e-5 1000's copy with the
+ * 300 s limit was unsolved there after 13,350 iterations, where its
+ * Mittelmann run solved in 11,975. That comparison too includes #569 to #575
+ * and ran on another day's containers.
+ *
  * Why a large weight. In the box cone's usual form, l <= a'x <= u is
  * written as (1, b - A x) in {(t, s) : t l <= s <= t u}: the row of A for t
  * is zero and its b entry is 1, so the row says s_t = tau, an equality,
@@ -402,8 +432,8 @@ static inline void *scs_calloc(size_t count, size_t size) {
  *
  * Known cases at 300, with the test. "Screen": as above (64-bit ARM Linux,
  * QDLDL, default start, 222 s). "CPU suite": the benchmark run above (MKL,
- * default start, 300 s; 1,800 s for the Mittelmann LPs), against 1000
- * without the test unless stated.
+ * default start, 300 s; 1,800 s for the Mittelmann LPs), and "GPU suite" the
+ * same with cuDSS, against 1000 without the test unless stated.
  * - QPLIB 8515 at eps 1e-4, as a QP benchmark harness poses it. Its normalized
  *   b_t is 9.46, so at the default scale the t row's term in tau's update is
  *   8.9 times the factor, 2.7e3 at 300, against TAU_FACTOR = 10. In the screen
@@ -419,7 +449,8 @@ static inline void *scs_calloc(size_t count, size_t size) {
  *   extrapolates a slow primal drift and the adaptive scale walks to its
  *   floor. SCS 3.3.2 itself reaches a 20,000-iteration cap at eps 2e-5, 1e-5
  *   and 1e-6 (it solves at 3e-5), and the time limit at 1e-5 and 1e-6 in the
- *   CPU suite.
+ *   CPU suite. In the GPU suite 300 and 1000 both reached the time limit at
+ *   1e-4.
  * - neos-3754224-navua (MIPLIB LP relaxation, not in the screen) at eps
  *   1e-5, on macOS arm64 with QDLDL on one thread, from 9 starts (the
  *   default and +-1 to +-4 ulps) with a 2,000-iteration cap: with the test,
@@ -432,21 +463,28 @@ static inline void *scs_calloc(size_t count, size_t size) {
  *   solved it in 2.9 s.
  * - QGROW15 (Maros-Meszaros QP): 300 stops claiming dual infeasibility,
  *   which the check rejects, as SCS 3.3.2 does: in the screen at eps 1e-4
- *   and 1e-6 (350 iterations) and in the CPU suite at 1e-4, 1e-5 and 1e-6
- *   (650 to 750). 1000 solved it in both, with the test in the screen
- *   (40,125 and 79,100 iterations). Over 9 starts (screen) 300 solved it
- *   from 3 at each eps, 1000 with the test from 6.
+ *   and 1e-6 (350 iterations) and in the CPU and GPU suites at 1e-4, 1e-5
+ *   and 1e-6 (350 to 800). 1000 solved it in the screen, with the test
+ *   (40,125 and 79,100 iterations), and in the CPU suite, and in the GPU
+ *   suite at 1e-5 and 1e-6 (at 1e-4 it made the same claim). Over 9 starts
+ *   (screen) 300 solved it from 3 at each eps, 1000 with the test from 6.
  * - vol1 (Netlib infeasible), CPU suite, eps 1e-6 and 1e-8: 300 reached
  *   1,000,000 iterations without a certificate, as SCS 3.3.2 did, where 1000
- *   certified infeasibility at 808,275 and 946,425 iterations.
+ *   certified infeasibility at 808,275 and 946,425 iterations. In the GPU
+ *   suite it went both ways: 300 certified it at 1e-4 and 1e-8 (652,425 and
+ *   744,776 iterations), where 1000 stopped "optimal" and reached 1,000,000,
+ *   and 1000 certified it at 1e-6 (969,775) where 300 reached 1,000,000.
  * - forplan at eps 1e-6: 300 reached 1,000,000 iterations in the screen and
  *   in the CPU suite. 1000 solved it in both (3,475 iterations in the
  *   screen, with the test; 950,275 in the CPU suite), and SCS 3.3.2 in
  *   0.3 s in the CPU suite. Over 9 starts (screen) 300 solved it from 2,
- *   1000 with the test from 4.
- * - Time in the CPU suite: of the runs with a box cone that both solve,
- *   where the times differ by more than 1 s, 49 took more than twice as
- *   long at 300 and 34 less than half as long. Some of each follow.
+ *   1000 with the test from 4. In the GPU suite neither solved it at 1e-6
+ *   (both reached 1,000,000 iterations).
+ * - Time in the CPU suite: of the runs with a box cone that both solve, where
+ *   the times differ by more than 1 s, 49 took more than twice as long at 300
+ *   and 34 less than half as long (in the GPU suite 67 and 29; greenbea,
+ *   greenbeb, fhnw-binpack4-48, pilot4 and triptim1 are slower there too).
+ *   Some of each follow.
  * - Slower in the CPU suite: greenbea at eps 1e-5 took 126 s (216,200
  *   iterations) against 1.5 s (2,350) at 1000 and 1.7 s in SCS 3.3.2, trento1
  *   at 1e-6 67.6 s (59,725) against 1.6 s (1,600) and 1.4 s, and greenbeb at
@@ -470,14 +508,17 @@ static inline void *scs_calloc(size_t count, size_t size) {
  *   7.0 / 17.8 s at 1e-6, traininstance6 1.2 / 64.5 s and 1.6 / 74.1 s,
  *   LISWET11 at 1e-6 11.3 / 12.4 s, LISWET12 at 1e-4 18.8 / 18.8 s.
  *   LISWET11 at 1e-4 and LISWET12 at 1e-6 had one start only.
- * - PRIMALC8, the case the t row's test was added for: on the GPU (cuDSS),
- *   1000 without the test stopped it at eps 1e-4 with t at 0, which SCS's
- *   whole-residual primal test accepted. At 300 it solves in the screen (eps
- *   1e-4 and 1e-6, 1,400 and 1,450 iterations) and in the CPU suite (1e-4 to
- *   1e-6). On the GPU, 300 is not measured. Over 9 starts (screen) 300 solved
- *   it from all 9 at both eps, as 30, 100 and 1000 with the test did; 1000
- *   without the test, from 4 of 9 at 1e-4 (the other 5 points failed the check
- *   on the duality gap, 1.1e-3 to 1.3e-3 against 1e-3).
+ * - PRIMALC8, the case the t row's test was added for: repeat runs of 1000
+ *   without the test stopped it at eps 1e-4 with t at 0 (4 of 5 runs with
+ *   cuDSS on an A100, 10 of 10 on a GB10, 13 of 13 starts with QDLDL), which
+ *   SCS's whole-residual primal test accepted, and in the GPU suite its point
+ *   failed the check (duality gap 1.7e-3 against 1e-3). At 300 it solves in
+ *   the screen (eps 1e-4 and 1e-6, 1,400 and 1,450 iterations), in the CPU
+ *   suite (1e-4 to 1e-6) and in the GPU suite (1e-4 to 1e-6, 1,426, 1,425 and
+ *   1,400 iterations). Over 9 starts (screen) 300 solved it from all 9 at both
+ *   eps, as 30, 100 and 1000 with the test did; 1000 without the test, from 4
+ *   of 9 at 1e-4 (the other 5 points failed the check on the duality gap,
+ *   1.1e-3 to 1.3e-3 against 1e-3).
  * - The earlier sweep's known cases (below), in the screen: QGFRDXPN solves at
  *   both eps (33,875 and 33,950 iterations, against 10,425 and 7,225 at 1000
  *   with the test; 4 s against 1 s in the CPU suite); QGROW7, KSIP at 1e-6 and
@@ -548,9 +589,10 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * bound 1e11), with QDLDL, 1000 took 425 iterations against 375 at factor 1 and
  * in SCS 3.3.2, and an independent KKT check at 10 x eps rejected its point
  * (relative duality gap 4.3e-3, against 7.1e-4); cuDSS also took 425. In the
- * CPU suite above neither 300 nor 1000 returned a result on it at eps 1e-4 or
- * 1e-5 before the runner stopped the run (1,860 s, with no iteration recorded),
- * where SCS 3.3.2 solved it at 1e-4 in 1,259 s (375 iterations).
+ * CPU and GPU suites above neither 300 nor 1000 returned a result on it at eps
+ * 1e-4 or 1e-5 before the runner stopped the run (1,860 s, with no iteration
+ * recorded), where SCS 3.3.2 solved it at 1e-4 in 1,259 s on the CPU and
+ * 1,403 s on the GPU (375 iterations).
  *
  * Single precision uses the same value. When double precision had 1e4
  * (#552), single precision kept 1000, because 1e4 failed there: it makes
@@ -578,17 +620,18 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * precision, but fixed absolute floors on the iterate, such as the CG floor
  * in single precision, count for more (docs/src/algorithm/scale.rst).
  *
- * Not measured: the GPU and cuDSS solvers at 300 (Dual2_5000 ran on cuDSS
- * at 1000 only); single precision beyond the test suites and the cases
- * above; problems outside the benchmark sets above other than QPLIB 8515,
- * Dual2_5000 and neos-3754224-navua. The screen and the earlier sweep ran
- * with QDLDL on 64-bit ARM Linux; MKL Pardiso and x86 timings come only
- * from the CPU suite (AMD Milan, one run per problem and eps). The screen
- * ran on f3650ea8 with the test (3ae172c9), with only this value changed;
- * its test compared with < where the code has <=, which differs only when
- * the row's residual equals its allowance exactly (every run had
- * eps_abs > 0). The CPU suite ran this code at 300. The earlier sweep ran
- * on #548; since then #549 refined the solve for g further (G_TOL_EPS),
+ * Not measured: the indirect solvers (CG) at 300 beyond the test suites; 1000
+ * with the test beyond the screen and neos-3754224-navua; single precision
+ * beyond the test suites and the cases above; problems outside the benchmark
+ * sets above other than QPLIB 8515, Dual2_5000 and neos-3754224-navua. The
+ * screen and the earlier sweep ran with QDLDL on 64-bit ARM Linux; MKL Pardiso
+ * and x86 timings come only from the CPU suite (AMD Milan, one run per problem
+ * and eps), cuDSS timings from the GPU suite (NVIDIA A100, likewise). The
+ * screen ran on f3650ea8 with the test (3ae172c9), with only this value
+ * changed; its test compared with < where the code has <=, which differs only
+ * when the row's residual equals its allowance exactly (every run had
+ * eps_abs > 0). The CPU and GPU suites ran this code at 300. The earlier sweep
+ * ran on #548; since then #549 refined the solve for g further (G_TOL_EPS),
  * which moves g in double precision only at rounding level, and no change
  * to the box cone moves iterates at default settings: #571's is for
  * normalize = 0 only, where bounds of 1e15 and above are now taken as

@@ -183,10 +183,12 @@ conditions at 10 times eps:
   holds :math:`t` a little less tightly: where SCS stops at eps
   :math:`10^{-4}`, the 90th percentile of :math:`|t - 1|` is
   :math:`9.0 \times 10^{-6}` against :math:`5.5 \times 10^{-6}`. Neither the
-  certificates nor 8515 carried over to the CPU suite below: there 300 got
-  no certificate on cplex1, 1000 without the row's test certified vol1 at
-  :math:`10^{-6}` and :math:`10^{-8}` where 300 did not, and 1000 solved
-  8515 where 300 reached the time limit.
+  certificates nor 8515 carried over to the suites below: there 300, 1000
+  and SCS 3.3.2 all certified cplex1; on the CPU 1000 without the row's
+  test certified vol1 at :math:`10^{-6}` and :math:`10^{-8}` where 300 did
+  not (on the GPU each certified it where the other did not), and 1000
+  solved 8515 on the CPU where 300 reached the time limit (on the GPU both
+  reached it).
 - Over 9 starting scales on the 163 runs where the candidates differed, 300 had
   the most expected solves, 923.1 of 985 against 922.1 for 1000 with the test
   and 921.1 without it (300 against 1000 with the test: 16 runs better, 12
@@ -206,8 +208,22 @@ every eps: 636 against 640 of 675 at :math:`10^{-4}`, 512 against 508 of 548
 at :math:`10^{-5}`, 567 against 566 of 634 at :math:`10^{-6}` and 26 against
 27 of 29 at :math:`10^{-8}`. Problems without a box cone (the SDPs) are the
 same runs in both. Both solved more than SCS 3.3.2 from :math:`10^{-4}` to
-:math:`10^{-6}`. The GPU solvers were not measured at 300.
-:code:`BOX_T_RY_FACTOR` in :code:`include/glbopts.h` has the data.
+:math:`10^{-6}`. On the GPU suite (cuDSS on an NVIDIA A100) the same held: 636
+against 632 at :math:`10^{-4}`, 516 against 514 at :math:`10^{-5}`, 572
+against 574 at :math:`10^{-6}` and 27 against 26 at :math:`10^{-8}`, each
+within noise. There the Mittelmann LPs took longer at 300, from more
+iterations, in three single runs: fhnw-binschedule1 at :math:`10^{-4}` and
+:math:`10^{-5}` ran to the 1,800 s limit against 152 s and 192 s, its points
+there inside the requested eps, which fits the row's test holding the
+stop, and supportcase10 at :math:`10^{-5}` reached the limit unsolved, against
+259 s. On the CPU only fhnw-binschedule1 at :math:`10^{-5}` moved that way
+(the limit against 308 s; at :math:`10^{-4}` it took 327 s against 322 s, and
+supportcase10 reached the limit at both). At :math:`10^{-5}` SCS 3.3.2 also
+ran fhnw-binschedule1 to the limit on both. PRIMALC8 at :math:`10^{-4}`, the
+case the row's test was added for, solved at 300, where 1000 without the test
+stopped at a point the check rejected. The indirect solvers were not measured
+at 300 beyond the test suites. :code:`BOX_T_RY_FACTOR` in
+:code:`include/glbopts.h` has the data.
 
 Known cases at 300, against 1000 (details in :code:`include/glbopts.h`):
 
@@ -218,7 +234,9 @@ Known cases at 300, against 1000 (details in :code:`include/glbopts.h`):
   :math:`10^{-8}` gets no certificate within it; some problems take much
   longer (greenbea at eps :math:`10^{-5}`: 126 s against 1.5 s), while
   others take much less (LISWET12 at :math:`10^{-4}`: 0.6 s against
-  48.5 s).
+  48.5 s). In the GPU suite QGROW15 went the same way except at
+  :math:`10^{-4}`, where 1000 made the same claim; neither solved forplan at
+  :math:`10^{-6}`; and vol1 went both ways.
 - On neos-3754224-navua at eps :math:`10^{-5}` (macOS arm64, QDLDL, 9
   starting scales, a cap of 2,000 iterations), SCS stopped solved from 1
   start at 300, none at 1000, 8 at 30 and all 9 at 100, 10 and 1 (factor 1
