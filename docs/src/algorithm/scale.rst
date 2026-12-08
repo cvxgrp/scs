@@ -64,7 +64,7 @@ matters because ADMM relies on the projection being exact. SCS 3.3's version
 stopped on a step-size tolerance, and on a problem with bounds of
 :math:`10^{20}` left finite (no normalization) it returned
 :math:`t \approx 10^{-20}` where the answer was between 0.002 and 0.3. With
-the box cone's :math:`t` weighted as described in :ref:`box_t_weight`, each
+the box cone's :math:`t` weighted at 1000 (see :ref:`box_t_weight`), each
 such :math:`t` was the starting point of the next projection and the solve ran
 to its iteration limit.
 
@@ -90,9 +90,11 @@ heuristically to improve convergence. Basically
 
     \rho_y \approx (1/\mathrm{scale}) I
 
-with two differences. First, an equality row gets a smaller entry,
-:math:`\rho_y = 1 / (1000\ \mathrm{scale})`: every row of the zero cone, and the
-first entry :math:`t` of a box cone with bounds (see :ref:`box_t_weight`).
+with two differences. First, two kinds of row get a smaller entry: every
+row of the zero cone (an equality) gets
+:math:`\rho_y = 1 / (1000\ \mathrm{scale})`, and the first entry :math:`t`
+of a box cone with bounds gets :math:`\rho_y = 1 / (300\ \mathrm{scale})`
+(see :ref:`box_t_weight`).
 Second, with :code:`adaptive_diag_scale` each row :math:`i` has its own
 multiplier :math:`f_i`, which acts like a scale for that row alone:
 
@@ -100,9 +102,10 @@ multiplier :math:`f_i`, which acts like a scale for that row alone:
 
     \rho_{y,i} = \frac{1}{\mathrm{scale}\ f_i}
 
-for most rows, and :math:`\rho_{y,i} = 1 / (1000\ \mathrm{scale}\ f_i)` for a
-row of the zero cone and for the box cone's :math:`t` entry. The factor 1000 is
-:code:`ZERO_CONE_RY_FACTOR` (and :code:`BOX_T_RY_FACTOR`, equal to it) in
+for most rows, :math:`\rho_{y,i} = 1 / (1000\ \mathrm{scale}\ f_i)` for a
+row of the zero cone and :math:`\rho_{y,i} = 1 / (300\ \mathrm{scale}\ f_i)`
+for the box cone's :math:`t` entry. The factors 1000 and 300 are
+:code:`ZERO_CONE_RY_FACTOR` and :code:`BOX_T_RY_FACTOR` in
 :code:`include/glbopts.h`. The multipliers start at one, so at the start of a
 solve on a new workspace they change nothing, and they are kept in
 :math:`[10^{-3}, 10^{3}]`. How they are updated is described in
@@ -124,56 +127,130 @@ The box cone is :math:`\{(t, s) \mid t l \leq s \leq t u\}`. Bounds
 :math:`l \leq a^\top x \leq u` are usually posed with :math:`t` fixed to one:
 the row of :math:`A` for :math:`t` is zero and its entry of :math:`b` is one,
 so that row is the equality :math:`s_t = \tau`, although :math:`t` is a cone
-entry. SCS therefore gives the :math:`t` entry the weight of an equality row,
-:math:`\rho_y = 1 / (1000\ \mathrm{scale})`, in single and double precision.
-A box cone of size one is :math:`t \geq 0` alone, with no bounds, and keeps
-:math:`1 / \mathrm{scale}` like a nonnegative row.
+entry. SCS gives the :math:`t` entry
+:math:`\rho_y = 1 / (300\ \mathrm{scale})`, in single and double precision:
+300 times the weight of an inequality row, and 0.3 times the weight of a
+zero-cone row. A box cone of size one is :math:`t \geq 0` alone, with no
+bounds, and keeps :math:`1 / \mathrm{scale}` like a nonnegative row. The
+factor is a compile-time constant, :code:`BOX_T_RY_FACTOR` in
+:code:`include/glbopts.h`; to try another value, change it there and
+rebuild.
 
-Why: weighted like an inequality row, :math:`t` can stop off one by up to the
-primal tolerance, about :math:`\epsilon (1 + \|Ax\|_\infty)`, because SCS's
-primal residual measures :math:`t - 1` against the largest entry of
-:math:`Ax`. Each bound is then met only up to :math:`|t - 1|` times the bound,
-so on problems with large bounds SCS could report solved while a bound was
-violated by more than the tolerance. With the equality weight the box
-projection, whose metric weighs :math:`t` by :math:`1 / \rho_y`, and the
-linear system both hold :math:`t` to :math:`\tau` about as tightly as an
-equality. Whatever the weight, a solve also stops only when the :math:`t` row
-passes the primal test on its own entries (see :ref:`termination`).
+Why a large weight: weighted like an inequality row, :math:`t` can stop off
+one by up to the primal tolerance, about :math:`\epsilon (1 + \|Ax\|_\infty)`,
+because SCS's primal residual measures :math:`t - 1` against the largest
+entry of :math:`Ax`. Each bound is then met only up to :math:`|t - 1|` times
+the bound, so on problems with large bounds a bound could be violated by
+more than the tolerance. Two things guard against this. A solve stops only
+when the :math:`t` row also passes the primal test on its own entries (see
+:ref:`termination`), whatever the weight, but that test can only hold a
+solve back until the row passes. The weight keeps :math:`t` near
+:math:`\tau` along the way, through the box projection, whose metric weighs
+:math:`t` by :math:`1 / \rho_y`, and through the linear system.
 
-Why 1000: in a sweep of the factor from 1 to :math:`10^5` over 492
-benchmark problems (483 of them with box cones), with every status checked
-independently, factor 1 (the weight in SCS 3.3) solved fewer problems beyond
-noise, and from 100 to :math:`10^5` the differences in problems solved were
-within noise of 1000. Larger factors hold :math:`t` more tightly and make
-fewer stops that fail the check, but the weight also anchors :math:`\tau` in
-its update (:code:`root_plus`), the more firmly the larger the factor, so
+Why not larger: the weight also anchors :math:`\tau` in its update
+(:code:`root_plus`), the more firmly the larger the factor, so a problem
+that needs :math:`\tau` to move converges slowly or stalls, and above 1000
 certificates of infeasibility take more iterations (12% more at
-:math:`10^4`, 69% more at :math:`10^5`) and a problem that needs
-:math:`\tau` to move can stall. Within noise the choice is holistic: 1000 is
-an equality row's weight, which the :math:`t` row is, rather than the best
-of several values on the same data; it is the same in single and double
-precision; it is the value the weight was introduced and benchmarked with;
-and it pins :math:`\tau` ten times less than :math:`10^4`.
+:math:`10^4`, 69% more at :math:`10^5`, measured before the row's test).
+Any positive weight is a valid metric, so the factor changes the path SCS
+takes, never the solution.
+
+Why 300: a screen of factors 1, 10, 30, 100, 300 and 1000 with the row's
+test, on 492 benchmark problems (483 of them with box cones) at eps
+:math:`10^{-4}` and :math:`10^{-6}` plus QPLIB 8515 at :math:`10^{-4}`, one
+run each from the default start, with QDLDL on one thread on 64-bit ARM
+Linux, every status checked independently against the problem's KKT
+conditions at 10 times eps:
+
+- 300 and 1000 solved the most: 471 and 470 of 493 problems at
+  :math:`10^{-4}`, 455 and 456 of 492 at :math:`10^{-6}`. 300 was within
+  noise of 1000 in time (shifted geometric mean of the time, failures
+  penalized, 0.984 times 1000's, 95% interval 0.912 to 1.061).
+- 30 and 100 were within noise of 1000 in problems solved but slower beyond
+  noise on this one start (over 9 starts, 1.054 and 1.049 times 1000's
+  time with the test, within noise, and 1.063 and 1.058 times 300's,
+  beyond it).
+- Factors 1, the weight in SCS 3.3, and 10 solved fewer beyond noise (462
+  and 461 at :math:`10^{-4}`, 449 and 452 at :math:`10^{-6}`) and took
+  longer; without the row's test they also solved fewer than 1000 without
+  it (457 and 462 against 470 at :math:`10^{-4}`, 447 and 449 against 454
+  at :math:`10^{-6}`).
+- Within noise the choice is holistic. 300 verified more certificates of
+  infeasibility (52 against 50 of 58 runs: one problem, cplex1, at both
+  eps), solved QPLIB 8515 from the default start where 1000 reached the
+  time limit, and anchors :math:`\tau` 0.3 times as firmly as 1000. It
+  holds :math:`t` a little less tightly: where SCS stops at eps
+  :math:`10^{-4}`, the 90th percentile of :math:`|t - 1|` is
+  :math:`9.0 \times 10^{-6}` against :math:`5.5 \times 10^{-6}`. Neither the
+  certificates nor 8515 carried over to the CPU suite below: there 300 got
+  no certificate on cplex1, 1000 without the row's test certified vol1 at
+  :math:`10^{-6}` and :math:`10^{-8}` where 300 did not, and 1000 solved
+  8515 where 300 reached the time limit.
+- Over 9 starting scales on the 163 runs where the candidates differed, 300 had
+  the most expected solves, 923.1 of 985 against 922.1 for 1000 with the test
+  and 921.1 without it (300 against 1000 with the test: 16 runs better, 12
+  worse, sign test p = 0.57; perold at :math:`10^{-6}` alone accounts for the
+  difference, solved from all 9 starts at 300 and from none at the other four
+  candidates, and the other differences cancel). Of the factors with the test
+  it had the lowest penalized time, 0.992 times 1000's (95% interval 0.957 to
+  1.027); 1000 without the test was a little lower (300 took 1.008 times its
+  time, 0.966 to 1.050). All of these are within noise. cplex1's certificates
+  came from the default start only (1 of 9 at each eps), and 8515 solved from 2
+  of 9 starts at 300 against none at 1000.
+
+On the full CPU benchmark suite (MKL Pardiso on 4 threads, AMD Milan x86-64,
+one run per problem and eps, every status checked the same way), 300 with
+the row's test solved as many problems as 1000 without it, within noise, at
+every eps: 636 against 640 of 675 at :math:`10^{-4}`, 512 against 508 of 548
+at :math:`10^{-5}`, 567 against 566 of 634 at :math:`10^{-6}` and 26 against
+27 of 29 at :math:`10^{-8}`. Problems without a box cone (the SDPs) are the
+same runs in both. Both solved more than SCS 3.3.2 from :math:`10^{-4}` to
+:math:`10^{-6}`. The GPU solvers were not measured at 300.
 :code:`BOX_T_RY_FACTOR` in :code:`include/glbopts.h` has the data.
 
-One known cost is QPLIB 8515, posed as a QP benchmark harness poses it, at
-eps :math:`10^{-4}`. After normalization its :math:`b` entry for :math:`t` is
-9.46, so the weight's pull on :math:`\tau` is about 900 times
-:code:`TAU_FACTOR`; with :math:`\tau` held, the dual objective lags, the first
-convergence check misses, and the solve stalls. It stalls at every factor
-from 10 to :math:`10^5`. With the weight of SCS 3.3 it stops in 25
-iterations, as SCS 3.3.2 does; 3.3.2 itself stalls on it at eps
-:math:`2 \times 10^{-5}` and below.
+Known cases at 300, against 1000 (details in :code:`include/glbopts.h`):
 
-This weight needs an exact box projection (see above): with it, a projection
-that stopped short of the true :math:`t` made the solve cycle to its iteration
-limit.
+- In the CPU suite above, against 1000 without the row's test: on QGROW15
+  SCS stops claiming dual infeasibility, a claim the independent check
+  rejects, as SCS 3.3.2 does; forplan at eps :math:`10^{-6}` reaches the
+  iteration limit, and vol1 (infeasible) at :math:`10^{-6}` and
+  :math:`10^{-8}` gets no certificate within it; some problems take much
+  longer (greenbea at eps :math:`10^{-5}`: 126 s against 1.5 s), while
+  others take much less (LISWET12 at :math:`10^{-4}`: 0.6 s against
+  48.5 s).
+- On neos-3754224-navua at eps :math:`10^{-5}` (macOS arm64, QDLDL, 9
+  starting scales, a cap of 2,000 iterations), SCS stopped solved from 1
+  start at 300, none at 1000, 8 at 30 and all 9 at 100, 10 and 1 (factor 1
+  without the row's test), as SCS 3.3.2 does from all 9.
+- Other losses to 1000: ns1116954 at eps :math:`10^{-4}` (300 needs 125
+  iterations against 100 and about twice the time, so over 9 starts 4 of its
+  runs on the screen's slower cores ended past the time limit; 1000 solved all
+  9), rocI-4-11 at :math:`10^{-6}` (300 reached the time limit from all 9
+  starts, 1000 with the row's test solved it from 4), neos-4413714-turia at
+  :math:`10^{-4}` (with the row's test, 30, 100, 300 and 1000 each ran to the
+  time limit from all 9 starts, where 1000 without it solved it from 6: a cost
+  of the test, not of the factor; in the CPU suite 166 s against 80 s) and, in
+  the CPU suite, rocI-4-11 at :math:`10^{-5}`, map16715-04 at :math:`10^{-4}`
+  and supportcase7 at :math:`10^{-5}`, where 300 reached the 300 s limit and
+  1000 without the row's test took 0.8 s, 35 s and 31 s.
+- QPLIB 8515 at eps :math:`10^{-4}`, after normalization, has a :math:`b`
+  entry of 9.46 for :math:`t`, so the weight's pull on :math:`\tau` is about
+  270 times :code:`TAU_FACTOR` at 300 (about 900 times at 1000). Whether it
+  stalls depends on the path: at 300 it solved from the default start with
+  QDLDL on ARM and reached the 300 s limit with MKL on x86, and 1000 did the
+  reverse. With the weight of SCS 3.3 it stops in 25 iterations, as SCS
+  3.3.2 does; 3.3.2 itself stalls on it at eps :math:`2 \times 10^{-5}` and
+  below.
 
-Tradeoff: any positive weight is a valid metric, so this changes the path SCS
-takes, never the solution. Measured with the factor at 1000 against no
-weight, on 30 benchmark problems with box cones, 16 or 8 starting scales each,
-with every status checked independently against the original problem at 10
-times the tolerance:
+This weight needs an exact box projection (see above): with the weight at
+1000, a projection that stopped short of the true :math:`t` made the solve
+cycle to its iteration limit.
+
+When the weight was introduced (factor 1000, before the row's test), it was
+measured against no weight on 30 benchmark problems with box cones, 16 or 8
+starting scales each, with every status checked independently against the
+original problem at 10 times the tolerance:
 
 - With the direct solver (QDLDL), 397 of 432 runs met the tolerance against
   272 without the weight (eps :math:`10^{-4}` and :math:`10^{-6}`), the
@@ -194,12 +271,14 @@ times the tolerance:
 
 The weight also makes :math:`\tau` smaller at the solution, because the
 :math:`t` entry of :math:`v` is :math:`y_t + s_t / \rho_y` with
-:math:`s_t = \tau b_t` (on hs21_tiny_qp, 0.019 against 0.34). In double
-precision this is harmless; in single precision fixed absolute floors on the
-iterate, such as the CG solver's (:code:`CG_BEST_TOL`, :math:`10^{-6}` there),
-cost more accuracy. A factor of :math:`10^4` makes :math:`\tau` ten times
-smaller again, and in single precision the CG solver then stalled on the
-hs21_tiny_qp test from about half of its starting scales; at 1000 it does not.
+:math:`s_t = \tau b_t` (on hs21_tiny_qp, 0.019 at factor 1000 against 0.34
+at factor 1). In double precision this is harmless; in single precision
+fixed absolute floors on the iterate, such as the CG solver's
+(:code:`CG_BEST_TOL`, :math:`10^{-6}` there), cost more accuracy. A factor
+of :math:`10^4` makes :math:`\tau` ten times smaller again, and in single
+precision the CG solver then stalled on the hs21_tiny_qp test from about
+half of its starting scales; at 1000 it did not, and at 300 the test suites
+pass in single precision.
 
 When you warm-start a new workspace, also pass the :code:`scale` the previous
 solve ended at (:code:`info.scale`): with adaptive scaling a warm start at
