@@ -29,11 +29,15 @@
  * can depend on the alignment of the workspace) or cannot be set to one
  * thread from here (Accelerate).
  *
- * The solve tests compare iterates only where the linear solver also gives
- * the same bits from one solve to the next. cuDSS does not on a real GPU: its
- * results vary from run to run (CI's simulator does not show it), which is
- * accepted inside a linear-solver library. With cuDSS both solves must still
- * succeed. */
+ * The solve tests compare iterates bit for bit only with a CPU linear solver.
+ * Neither GPU solver is guaranteed to give the same bits from one solve to
+ * the next (docs: "Reproducibility of the GPU solvers"), which is accepted
+ * inside a linear-solver library: on a real GPU cuDSS's results vary from run
+ * to run, and so can the GPU indirect solver's (cuSPARSE's CSR_ALG1). With a
+ * GPU solver both solves must still succeed. The projection is the same CPU
+ * code with every linear solver, so the CPU builds keep the comparison. CI
+ * runs no GPU case of the solve tests: its GPU builds have no OpenMP, so they
+ * are skipped there. */
 
 #if defined(USE_PARALLEL_PSD) && defined(_OPENMP)
 /* this build projects the PSD blocks in parallel */
@@ -108,10 +112,19 @@ static void psd_par_leave(PsdParState *st) {
 #endif
 }
 
-/* Whether the linear solver gives the same bits from one solve of a problem
- * to the next, so that the solve tests can compare iterates (see the top) */
-static scs_int psd_par_lin_sys_repeats(void) {
-  return !strstr(scs_get_lin_sys_method(), "cuDSS");
+/* Whether the solve tests compare their two solves' iterates bit for bit, and
+ * says so in the log: only when everything else in a solve is exact
+ * (exact_solve) and the linear solver runs on the CPU (see the top) */
+static scs_int psd_par_compare_solves(const PsdParState *st) {
+  const char *m = scs_get_lin_sys_method();
+  scs_int gpu = strstr(m, "cuDSS") || strstr(m, "GPU");
+  if (st->exact_solve && !gpu) {
+    scs_printf("psd solves: iterates compared bit for bit\n");
+    return 1;
+  }
+  scs_printf("psd solves: iterates not compared (%s)\n",
+             gpu ? "GPU linear solver" : "BLAS");
+  return 0;
 }
 
 /* Whether the blocks stay serial even when 4 OpenMP threads are asked for, so
@@ -410,7 +423,7 @@ static const char *test_psd_parallel_solve(void) {
   if (!fail) {
     if (nt1 != 1 || nt4 < 2)
       fail = "test_psd_parallel_solve: parallel PSD projection not set up";
-    else if (st.exact_solve && psd_par_lin_sys_repeats() &&
+    else if (psd_par_compare_solves(&st) &&
              (info1.iter != info4.iter ||
               !psd_par_same(sol1->x, sol4->x, d->n, 1) ||
               !psd_par_same(sol1->y, sol4->y, d->m, 1) ||
@@ -749,7 +762,7 @@ static const char *test_psd_serial_hold_solve(void) {
     if (nt1 != 1 || nt4 != 1)
       fail = "test_psd_serial_hold_solve: the blocks are not projected "
              "serially";
-    else if (st.exact_solve && psd_par_lin_sys_repeats() &&
+    else if (psd_par_compare_solves(&st) &&
              (info1.iter != info4.iter ||
               !psd_par_same(sol1->x, sol4->x, d->n, 1) ||
               !psd_par_same(sol1->y, sol4->y, d->m, 1) ||
