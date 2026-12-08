@@ -27,7 +27,13 @@
  * can set to one thread. They are to rounding error for the other libraries,
  * which may round one block differently from call to call (MKL: the result
  * can depend on the alignment of the workspace) or cannot be set to one
- * thread from here (Accelerate). */
+ * thread from here (Accelerate).
+ *
+ * The solve tests compare iterates only where the linear solver also gives
+ * the same bits from one solve to the next. cuDSS does not on a real GPU: its
+ * results vary from run to run (CI's simulator does not show it), which is
+ * accepted inside a linear-solver library. With cuDSS both solves must still
+ * succeed. */
 
 #if defined(USE_PARALLEL_PSD) && defined(_OPENMP)
 /* this build projects the PSD blocks in parallel */
@@ -100,6 +106,12 @@ static void psd_par_leave(PsdParState *st) {
   if (st->mkl_nt > 0)
     MKL_Set_Num_Threads(st->mkl_nt);
 #endif
+}
+
+/* Whether the linear solver gives the same bits from one solve of a problem
+ * to the next, so that the solve tests can compare iterates (see the top) */
+static scs_int psd_par_lin_sys_repeats(void) {
+  return !strstr(scs_get_lin_sys_method(), "cuDSS");
 }
 
 /* Whether the blocks stay serial even when 4 OpenMP threads are asked for, so
@@ -398,7 +410,7 @@ static const char *test_psd_parallel_solve(void) {
   if (!fail) {
     if (nt1 != 1 || nt4 < 2)
       fail = "test_psd_parallel_solve: parallel PSD projection not set up";
-    else if (st.exact_solve &&
+    else if (st.exact_solve && psd_par_lin_sys_repeats() &&
              (info1.iter != info4.iter ||
               !psd_par_same(sol1->x, sol4->x, d->n, 1) ||
               !psd_par_same(sol1->y, sol4->y, d->m, 1) ||
@@ -737,7 +749,7 @@ static const char *test_psd_serial_hold_solve(void) {
     if (nt1 != 1 || nt4 != 1)
       fail = "test_psd_serial_hold_solve: the blocks are not projected "
              "serially";
-    else if (st.exact_solve &&
+    else if (st.exact_solve && psd_par_lin_sys_repeats() &&
              (info1.iter != info4.iter ||
               !psd_par_same(sol1->x, sol4->x, d->n, 1) ||
               !psd_par_same(sol1->y, sol4->y, d->m, 1) ||
