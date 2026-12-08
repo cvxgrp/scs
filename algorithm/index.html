@@ -201,10 +201,32 @@ found <span class="math notranslate nohighlight">\(x \in \mathbf{R}^n\)</span>, 
 </ul>
 <div class="math notranslate nohighlight">
 \[r_g := |x^\top Px + c^\top x + b^\top y| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(|x^\top P x|, |c^\top x|, |b^\top y|),\]</div>
+<ul class="simple">
+<li><p>Box cone row: if the cone has a <a class="reference internal" href="../api/cones.html#cones"><span class="std std-ref">box cone</span></a> of size two or
+more, its first row <span class="math notranslate nohighlight">\(i\)</span>, the one for <span class="math notranslate nohighlight">\(t\)</span>, must also pass the
+primal test on its own entries:</p></li>
+</ul>
+<div class="math notranslate nohighlight">
+\[|(Ax + s - b)_i| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(|(Ax)_i|, |s_i|, |b_i|),\]</div>
 <p>where <span class="math notranslate nohighlight">\(\epsilon_\mathrm{abs} \geq 0\)</span> and <span class="math notranslate nohighlight">\(\epsilon_\mathrm{rel} \geq 0\)</span> are
 user defined <a class="reference internal" href="../api/settings.html#settings"><span class="std std-ref">settings</span></a>. The <span class="math notranslate nohighlight">\(\ell_\infty\)</span> norm
 here can be changed to other norms by changing the definition of <code class="code docutils literal notranslate"><span class="pre">NORM</span></code> in
 the <code class="code docutils literal notranslate"><span class="pre">include/glbopts.h</span></code> file.</p>
+<p>Every bound of the box cone is scaled by <span class="math notranslate nohighlight">\(t\)</span>, so an error in its row
+meets each bound only up to that error times the bound. The primal residual
+weighs that error against the largest entry of <span class="math notranslate nohighlight">\(Ax\)</span>, <span class="math notranslate nohighlight">\(s\)</span> and
+<span class="math notranslate nohighlight">\(b\)</span>, which can be orders of magnitude larger than the row’s own entries.
+In the box cone’s usual form, <span class="math notranslate nohighlight">\(l \leq a^\top x \leq u\)</span> written with a
+zero row of <span class="math notranslate nohighlight">\(A\)</span> for <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(b_i = 1\)</span>, the row’s test reads
+<span class="math notranslate nohighlight">\(|1 - t| \leq \epsilon_\mathrm{abs} + \epsilon_\mathrm{rel} \max(1, t)\)</span>.
+Like the other tests, this one has an absolute part, so if <span class="math notranslate nohighlight">\(|b_i|\)</span> and
+the row’s other entries are at or below <span class="math notranslate nohighlight">\(\epsilon_\mathrm{abs}\)</span> it holds
+<span class="math notranslate nohighlight">\(t\)</span> only to <span class="math notranslate nohighlight">\(\epsilon_\mathrm{abs}\)</span>; pose the row with entries of
+order one, as the usual form does. The reported <code class="code docutils literal notranslate"><span class="pre">res_pri</span></code> is the
+residual of the whole primal test only, so a solve can go on while
+<code class="code docutils literal notranslate"><span class="pre">res_pri</span></code>, <code class="code docutils literal notranslate"><span class="pre">res_dual</span></code> and <code class="code docutils literal notranslate"><span class="pre">gap</span></code> are all within their
+tolerances, until the box cone’s row passes too, and a solve that reaches
+<code class="code docutils literal notranslate"><span class="pre">max_iters</span></code> in that state ends inaccurate.</p>
 </section>
 <section id="id3">
 <h3>Infeasibility<a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
