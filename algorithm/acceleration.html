@@ -313,7 +313,9 @@ before anything reads that iteration’s iterate. Every 25 iterations SCS
 computes its residuals and runs a check: the <a class="reference internal" href="index.html#termination"><span class="std std-ref">termination</span></a>
 tests, the time limit, the <a class="reference internal" href="scale.html#updating-scale"><span class="std std-ref">update of the scale</span></a> and
 the tolerances the linear solves read until the next check (the refinement’s
-and, for the indirect solvers, CG’s; see <a class="reference internal" href="../linear_solver/index.html#linear-solver"><span class="std std-ref">Linear System Solver</span></a>).
+and, for the indirect solvers, CG’s; see <a class="reference internal" href="../linear_solver/index.html#linear-solver"><span class="std std-ref">Linear System Solver</span></a>). The time
+limit is also tested at every iteration between checks, and likewise never on
+the iterate of a rejected step: it waits one iteration.
 When the step of a check’s iteration is rejected, none of these reads that
 iteration: the check runs at the next iteration instead, which never carries
 an accelerated step, because the rejection has reset the AA state and the

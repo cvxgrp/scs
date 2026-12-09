@@ -38,7 +38,8 @@ in the :code:`include/scs.h` file.
        at :code:`max_iters` or :code:`time_limit_secs`
      - -4
      - :code:`SCS_FAILED`
-   * - Interrupted (received SIGINT)
+   * - Interrupted (received SIGINT; SCS polls for it at its convergence
+       checks, every 25 iterations)
      - -5
      - :code:`SCS_SIGINT`
    * - Did not reach desired accuracy, returning best guess of certificate of primal unboundedness
@@ -97,8 +98,8 @@ max_iters)` or :code:`(inaccurate - reached time_limit_secs)`, for example
 
 The last iterate is never built from an accelerated step that the
 :ref:`acceleration <acceleration>` safeguard rejected: AA makes no step at the
-last iteration, and the time limit is tested only at a convergence check,
-which reads only iterates the safeguard has accepted.
+last iteration, and the time limit, tested once per iteration, is tested
+only on iterates the safeguard has accepted.
 
 The estimates returned with 2, -6 and -7 do not meet the tolerances. A
 certificate estimate rests on the sign of :math:`b^\top y` or :math:`c^\top
