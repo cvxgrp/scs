@@ -10,12 +10,15 @@
 #include "linsys.h"
 #include "scs_matrix.h"
 
-/* return milli-seconds */
+/* return milli-seconds; SCS(tocq) is a clock reading plus SCS(tocq_at) */
 #if (defined NO_TIMER)
 
 void SCS(tic)(SCS(timer) * t) {
 }
 scs_float SCS(tocq)(SCS(timer) * t) {
+  return NAN;
+}
+scs_float SCS(tocq_at)(const SCS(timer) * t, const SCS(timer) * last) {
   return NAN;
 }
 
@@ -26,10 +29,14 @@ void SCS(tic)(SCS(timer) * t) {
   QueryPerformanceCounter(&t->tic);
 }
 
+scs_float SCS(tocq_at)(const SCS(timer) * t, const SCS(timer) * last) {
+  return (1e3 * (last->toc.QuadPart - t->tic.QuadPart) /
+          (scs_float)t->freq.QuadPart);
+}
+
 scs_float SCS(tocq)(SCS(timer) * t) {
   QueryPerformanceCounter(&t->toc);
-  return (1e3 * (t->toc.QuadPart - t->tic.QuadPart) /
-          (scs_float)t->freq.QuadPart);
+  return SCS(tocq_at)(t, t);
 }
 
 #elif (defined __APPLE__)
@@ -48,12 +55,11 @@ void SCS(tic)(SCS(timer) * t) {
   t->tic = mach_absolute_time();
 }
 
-scs_float SCS(tocq)(SCS(timer) * t) {
+scs_float SCS(tocq_at)(const SCS(timer) * t, const SCS(timer) * last) {
   uint64_t duration; /* elapsed time in clock cycles*/
 
   pthread_once(&scs_apple_tinfo_once, scs_init_apple_tinfo);
-  t->toc = mach_absolute_time();
-  duration = t->toc - t->tic;
+  duration = last->toc - t->tic;
 
   /*conversion from clock cycles to nanoseconds*/
   duration *= scs_apple_tinfo.numer;
@@ -62,25 +68,33 @@ scs_float SCS(tocq)(SCS(timer) * t) {
   return (scs_float)duration / 1e6;
 }
 
+scs_float SCS(tocq)(SCS(timer) * t) {
+  t->toc = mach_absolute_time();
+  return SCS(tocq_at)(t, t);
+}
+
 #else
 
 void SCS(tic)(SCS(timer) * t) {
   clock_gettime(CLOCK_MONOTONIC, &t->tic);
 }
 
-scs_float SCS(tocq)(SCS(timer) * t) {
+scs_float SCS(tocq_at)(const SCS(timer) * t, const SCS(timer) * last) {
   struct timespec temp;
 
-  clock_gettime(CLOCK_MONOTONIC, &t->toc);
-
-  if ((t->toc.tv_nsec - t->tic.tv_nsec) < 0) {
-    temp.tv_sec = t->toc.tv_sec - t->tic.tv_sec - 1;
-    temp.tv_nsec = 1e9 + t->toc.tv_nsec - t->tic.tv_nsec;
+  if ((last->toc.tv_nsec - t->tic.tv_nsec) < 0) {
+    temp.tv_sec = last->toc.tv_sec - t->tic.tv_sec - 1;
+    temp.tv_nsec = 1e9 + last->toc.tv_nsec - t->tic.tv_nsec;
   } else {
-    temp.tv_sec = t->toc.tv_sec - t->tic.tv_sec;
-    temp.tv_nsec = t->toc.tv_nsec - t->tic.tv_nsec;
+    temp.tv_sec = last->toc.tv_sec - t->tic.tv_sec;
+    temp.tv_nsec = last->toc.tv_nsec - t->tic.tv_nsec;
   }
   return (scs_float)temp.tv_sec * 1e3 + (scs_float)temp.tv_nsec / 1e6;
+}
+
+scs_float SCS(tocq)(SCS(timer) * t) {
+  clock_gettime(CLOCK_MONOTONIC, &t->toc);
+  return SCS(tocq_at)(t, t);
 }
 
 #endif

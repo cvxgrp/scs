@@ -2402,6 +2402,31 @@ scs_int scs_update_settings(ScsWork *w, const ScsSettings *stgs) {
   return 0;
 }
 
+/* Whether this solve had run past time_limit_secs (0: no limit) when this
+ * iteration's cone projection ended. scs_solve tests it once per iteration:
+ * at a convergence check after the termination tests and before
+ * update_scale, so that a check whose cone projection ended past the limit
+ * starts no refactorization; otherwise after the AA safeguard. So a solve
+ * stops within about an iteration of its limit (one more after a rejected
+ * AA step or a scale update that ran past it), not at the next check, up to
+ * CONVERGED_INTERVAL iterations later.
+ *
+ * It reads no clock: it takes the reading that ended the cone timer
+ * (cone_timer, read by SCS(tocq) every iteration for info->cone_time), so the
+ * test costs a subtraction and a comparison. Reading the clock here instead
+ * cost one more read per iteration, 20 to 45 ns on Linux (aarch64, and x86
+ * under gVisor), 2 to 7% of an iteration on the smallest problems.
+ *
+ * The time limit and Ctrl-C (scs_is_interrupted) are the only two decisions
+ * in the iteration loop that are not functions of the iterates. NO_TIMER
+ * builds: SCS(tocq_at) gives NaN, so the limit is never reached. */
+static scs_int past_time_limit(const ScsWork *w, const SCS(timer) * solve_timer,
+                               const SCS(timer) * cone_timer) {
+  return w->stgs->time_limit_secs &&
+         SCS(tocq_at)(solve_timer, cone_timer) >
+             1000. * w->stgs->time_limit_secs;
+}
+
 scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
                   scs_int warm_start) {
   scs_int i;
@@ -2575,11 +2600,9 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
       if ((info->status_val = has_converged(w, i)) != 0) {
         break;
       }
-      if (w->stgs->time_limit_secs) {
-        if (SCS(tocq)(&solve_timer) > 1000. * w->stgs->time_limit_secs) {
-          w->time_limit_reached = 1;
-          break;
-        }
+      if (past_time_limit(w, &solve_timer, &cone_timer)) {
+        w->time_limit_reached = 1;
+        break;
       }
       /* the residuals just checked, at the checks due at multiples of
        * PRINT_INTERVAL; inside the check, so that the line printed is the
@@ -2592,6 +2615,17 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
         return failure(w, w->d->m, w->d->n, sol, info, SCS_FAILED,
                        "error in update_scale", "failure");
       }
+    } else if (vetted && past_time_limit(w, &solve_timer, &cone_timer)) {
+      /* The time limit between checks (see past_time_limit). Only on an
+       * iterate the AA safeguard accepted (vetted), as at a check: after a
+       * rejected step u and rsk are still the rejected step's, so the stop
+       * waits one iteration. A stop here takes the max_iters path: no
+       * convergence test, and finalize computes the residuals of this
+       * iterate, which may be some way from the last check's (for example
+       * just after a scale update). Before the CSV log, as a check's break
+       * is: the final log writes this iteration once. */
+      w->time_limit_reached = 1;
+      break;
     }
 
     /* Log *after* updating scale so residual recalc does not affect alg: the
