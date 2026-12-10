@@ -665,6 +665,44 @@ static void populate_residual_struct(ScsWork *w, scs_int iter) {
 
 /* ==================== Convergence Checking ========================= */
 
+/* The box cone's t row, on its own terms. A box cone of size 2 or more,
+ * {(t, s) : t l <= s <= t u}, starts at row i = z + l, and every bound of
+ * its other rows is scaled by t. So an error in the t row, r_i, meets each
+ * bound only up to |r_i| times the bound. The primal test in has_converged
+ * weighs ||r|| against the largest entry of b, s and A x, which can be many
+ * orders of magnitude larger than the t row's own entries: a problem whose
+ * other rows are of order 1e4 can stop with t at 0 where the row says 1.
+ * This applies the same test to row i alone, against its own entries:
+ *
+ *   |(A x + s - b tau)_i| / tau <=
+ *       eps_abs + eps_rel * max(|b_i| tau, |s_i|, |(A x)_i|) / tau,
+ *
+ * in the original (unnormalized) data, like the primal test, with tau > 0
+ * (the caller checks). In the box cone's usual form (row i of A zero and
+ * b_i = 1) it reads |1 - t| <= eps_abs + eps_rel * max(1, t), where t is s_i
+ * scaled by 1 / tau as SCS returns it. Like SCS's other tests it has an
+ * absolute part, so when |b_i| and the row's other entries are at or below
+ * eps_abs it holds t only to eps_abs: pose the row with entries of order one,
+ * as the usual form does. The comparison is <=, not <, so that a row whose
+ * entries are all exactly zero (b_i = 0, row i of A zero, t = 0) passes with
+ * eps_abs = 0; it is false on NaN. Returns 1 if the row passes or there is
+ * no such row. */
+static scs_int box_t_row_converged(const ScsWork *w, scs_float eps_abs,
+                                   scs_float eps_rel) {
+  const ScsResiduals *r = w->r_orig;
+  scs_int i;
+  scs_float res_t, terms_t;
+  if (w->k->bsize < 2) {
+    return 1;
+  }
+  i = w->k->z + w->k->l;
+  res_t = ABS(r->ax_s_btau[i]) / r->tau;
+  terms_t = MAX(MAX(ABS(w->b_orig[i]) * r->tau, ABS(w->xys_orig->s[i])),
+                ABS(r->ax[i])) /
+            r->tau;
+  return islessequal(res_t, eps_abs + eps_rel * terms_t);
+}
+
 static scs_int has_converged(ScsWork *w, scs_int iter) {
   scs_float abs_xt_p_x, abs_ctx, abs_bty;
   scs_float nm_s, nm_px, nm_aty, nm_ax;
@@ -691,7 +729,8 @@ static scs_int has_converged(ScsWork *w, scs_int iter) {
     drl = MAX(MAX(w->nm_c_orig * r->tau, nm_px), nm_aty) / r->tau;
     if (isless(r->res_pri, eps_abs + eps_rel * prl) &&
         isless(r->res_dual, eps_abs + eps_rel * drl) &&
-        isless(r->gap, eps_abs + eps_rel * grl)) {
+        isless(r->gap, eps_abs + eps_rel * grl) &&
+        box_t_row_converged(w, eps_abs, eps_rel)) {
       return SCS_SOLVED;
     }
   }
@@ -2363,6 +2402,31 @@ scs_int scs_update_settings(ScsWork *w, const ScsSettings *stgs) {
   return 0;
 }
 
+/* Whether this solve had run past time_limit_secs (0: no limit) when this
+ * iteration's cone projection ended. scs_solve tests it once per iteration:
+ * at a convergence check after the termination tests and before
+ * update_scale, so that a check whose cone projection ended past the limit
+ * starts no refactorization; otherwise after the AA safeguard. So a solve
+ * stops within about an iteration of its limit (one more after a rejected
+ * AA step or a scale update that ran past it), not at the next check, up to
+ * CONVERGED_INTERVAL iterations later.
+ *
+ * It reads no clock: it takes the reading that ended the cone timer
+ * (cone_timer, read by SCS(tocq) every iteration for info->cone_time), so the
+ * test costs a subtraction and a comparison. Reading the clock here instead
+ * cost one more read per iteration, 20 to 45 ns on Linux (aarch64, and x86
+ * under gVisor), 2 to 7% of an iteration on the smallest problems.
+ *
+ * The time limit and Ctrl-C (scs_is_interrupted) are the only two decisions
+ * in the iteration loop that are not functions of the iterates. NO_TIMER
+ * builds: SCS(tocq_at) gives NaN, so the limit is never reached. */
+static scs_int past_time_limit(const ScsWork *w, const SCS(timer) * solve_timer,
+                               const SCS(timer) * cone_timer) {
+  return w->stgs->time_limit_secs &&
+         SCS(tocq_at)(solve_timer, cone_timer) >
+             1000. * w->stgs->time_limit_secs;
+}
+
 scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
                   scs_int warm_start) {
   scs_int i;
@@ -2536,11 +2600,9 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
       if ((info->status_val = has_converged(w, i)) != 0) {
         break;
       }
-      if (w->stgs->time_limit_secs) {
-        if (SCS(tocq)(&solve_timer) > 1000. * w->stgs->time_limit_secs) {
-          w->time_limit_reached = 1;
-          break;
-        }
+      if (past_time_limit(w, &solve_timer, &cone_timer)) {
+        w->time_limit_reached = 1;
+        break;
       }
       /* the residuals just checked, at the checks due at multiples of
        * PRINT_INTERVAL; inside the check, so that the line printed is the
@@ -2553,6 +2615,17 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
         return failure(w, w->d->m, w->d->n, sol, info, SCS_FAILED,
                        "error in update_scale", "failure");
       }
+    } else if (vetted && past_time_limit(w, &solve_timer, &cone_timer)) {
+      /* The time limit between checks (see past_time_limit). Only on an
+       * iterate the AA safeguard accepted (vetted), as at a check: after a
+       * rejected step u and rsk are still the rejected step's, so the stop
+       * waits one iteration. A stop here takes the max_iters path: no
+       * convergence test, and finalize computes the residuals of this
+       * iterate, which may be some way from the last check's (for example
+       * just after a scale update). Before the CSV log, as a check's break
+       * is: the final log writes this iteration once. */
+      w->time_limit_reached = 1;
+      break;
     }
 
     /* Log *after* updating scale so residual recalc does not affect alg: the
