@@ -23,7 +23,7 @@ The cone :math:`\mathcal{K}` can be any Cartesian product of the following primi
      - :code:`l`
    * - Box cone
      - :math:`\{(t, s) \in \mathbf{R} \times \mathbf{R}^k \mid t l \leq s \leq t u  \}`
-     - :code:`bu, bl` correspond to :math:`u,l` and are arrays of length :math:`\max(\text{bsize}-1, 0)` where :code:`bsize` is total cone length.
+     - :code:`bu, bl` correspond to :math:`u,l` and are arrays of length :math:`\max(\text{bsize}-1, 0)` where :code:`bsize` is total cone length. Entries of :code:`bu` at or above :math:`10^{15}` are taken as :math:`+\infty`, and entries of :code:`bl` at or below :math:`-10^{15}` as :math:`-\infty`.
      - :code:`bsize`
    * - Second-order cone
      - :math:`\{(t, s) \in \mathbf{R} \times \mathbf{R}^k \mid \|s\|_2 \leq t  \}`

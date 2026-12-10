@@ -5,6 +5,12 @@ Data matrices
 
 * Both matrices :math:`A` and :math:`P` must be in `Compressed Sparse Column (CSC) format <https://people.sc.fsu.edu/~jburkardt/data/cc/cc.html>`_ using zero-based indexing.  
 
+* The row indices within a column need not be sorted, and a row may appear
+  more than once in a column: repeated entries are summed, which is what they
+  mean in CSC format (SciPy treats them the same way). SCS sorts each column of
+  its own copy of :math:`A` and :math:`P` and sums the repeats there; your
+  matrices are not modified.
+
 * The order of the rows of :math:`A` must be in the order that the cones appear in the :ref:`cones table <cones>`.  
 
 * The rows of :math:`A` corresponding to semidefinite cones (as well as the rows of :math:`b`) must be handled carefully, as described in :ref:`sdcone`.

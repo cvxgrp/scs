@@ -70,6 +70,10 @@ static const char *test_update_settings_time_limit(void) {
   scs_float setup_time;
   const char *fail = 0;
 
+#ifdef NO_TIMER
+  scs_free(sol);
+  return mu_skipped; /* no clock: the limit is never reached */
+#endif
   upd_gen_lp(&d, &k, &opt_sol);
   scs_set_default_settings(&stgs);
   stgs.verbose = 1;

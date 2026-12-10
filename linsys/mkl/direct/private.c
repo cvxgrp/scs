@@ -143,7 +143,7 @@ static void pardiso_call(ScsLinSysWork *p, scs_int phase, const scs_float *a,
   }
   _PARDISO(p->pt, &(p->maxfct), &(p->mnum), &(p->mtype), &phase,
            &(p->n_plus_m), a, p->kkt->p, p->kkt->i, SCS_NULL, &(p->nrhs),
-           p->iparm, &(p->msglvl), b, SCS_NULL, &(p->error));
+           p->iparm, &(p->msglvl), b, p->x, &(p->error));
   if (p->one_thread) {
     MKL_Set_Num_Threads_Local(prev);
   }
@@ -222,6 +222,8 @@ void scs_free_lin_sys_work(ScsLinSysWork *p) {
       scs_free(p->diag_r_idxs);
     if (p->diag_p)
       scs_free(p->diag_p);
+    if (p->x)
+      scs_free(p->x);
     scs_free(p);
   }
 }
@@ -238,7 +240,8 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
 
   p->diag_r_idxs = (scs_int *)scs_calloc(p->n_plus_m, sizeof(scs_int));
   p->diag_p = (scs_float *)scs_calloc(p->n, sizeof(scs_float));
-  if (!p->diag_r_idxs || !p->diag_p) {
+  p->x = (scs_float *)scs_calloc((size_t)p->n_plus_m, sizeof(scs_float));
+  if (!p->diag_r_idxs || !p->diag_p || !p->x) {
     scs_free_lin_sys_work(p);
     return SCS_NULL;
   }

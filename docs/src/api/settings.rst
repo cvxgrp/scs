@@ -67,7 +67,7 @@ They are set in the :ref:`ScsSettings <ScsSettings>` struct.
      - 1.5
    * - :code:`time_limit_secs`
      - :code:`scs_float`
-     - Time limit for the solve in seconds (can be fractional). :code:`0` is interpreted as no limit. The clock starts when :code:`scs_solve` is called, so the setup time (e.g., the initial factorization) is not counted, although the time column of the printed output does include it. The limit is only tested when convergence is checked, every 25 iterations (:code:`CONVERGED_INTERVAL` in :code:`include/glbopts.h`), so a solve can overrun it by up to 25 iterations (26 when a check waits one iteration for the :ref:`acceleration <acceleration>` safeguard). When the limit is reached SCS returns its best guess with an inaccurate status, or :code:`SCS_INDETERMINATE` when the last iterate gives none, see :ref:`exit flags <exit_flags_limit>`. It has no effect if SCS is compiled with the :code:`NO_TIMER` :ref:`compile flag <compile_flags>`. It can be changed after setup, for example to give the solve what is left of a total time budget, see :ref:`update_settings`.
+     - Time limit for the solve in seconds (can be fractional). :code:`0` is interpreted as no limit. The clock starts when :code:`scs_solve` is called, so the setup time (e.g., the initial factorization) is not counted, although the time column of the printed output does include it. SCS tests the limit once per iteration, so a solve stops within about an iteration of it, plus the time to finish. It can take one iteration more: after a step the :ref:`acceleration <acceleration>` safeguard rejected, and after a scale update (which refactorizes, see :ref:`updating_scale`) that ran past the limit, which is completed first. A stop between convergence checks (every 25 iterations) returns that iteration's iterate as :code:`max_iters` does, without a convergence test, and its residuals can be larger than at the last check, for example just after a scale update. When the limit is reached SCS returns its best guess with an inaccurate status, or :code:`SCS_INDETERMINATE` when the last iterate gives none, see :ref:`exit flags <exit_flags_limit>`. It has no effect if SCS is compiled with the :code:`NO_TIMER` :ref:`compile flag <compile_flags>`. It can be changed after setup, for example to give the solve what is left of a total time budget, see :ref:`update_settings`.
      - :math:`[0, \infty)`
      - 0
    * - :code:`verbose`
@@ -234,13 +234,12 @@ What it does not do
 * It does not make :code:`time_limit_secs` include the setup: the limit
   still counts from the start of the solve, so subtract the setup time
   yourself as above.
-* It does not make the limit exact: SCS tests the time only when it checks
-  convergence, every 25 iterations, so a solve can overrun the limit by up to
-  25 iterations (26 when a check waits one iteration for the
-  :ref:`acceleration <acceleration>` safeguard) plus the time to finish (as
-  with any time limit). The limit
-  has no effect in a build with the :code:`NO_TIMER` :ref:`compile flag
-  <compile_flags>`.
+* It does not make the limit exact: SCS tests the time once per
+  iteration, so a solve can overrun the limit by about an iteration, or two
+  after a step the :ref:`acceleration <acceleration>` safeguard rejected or
+  after a scale update (a refactorization) that ran past the limit, plus the
+  time to finish (as with any time limit). The limit has no effect in a
+  build with the :code:`NO_TIMER` :ref:`compile flag <compile_flags>`.
 * It does not change the setup time reported in the :ref:`info <info>`
   struct (:code:`scs_update` does: it reports its own time as the setup
   time).

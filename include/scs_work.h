@@ -62,7 +62,6 @@ struct SCS_WORK {
   scs_float *u, *u_t;
   scs_float *v, *v_prev;
   scs_float *rsk;                /* rsk [ r; s; kappa ] */
-  scs_float *h;                  /* h = [c; b] */
   scs_float *g;                  /* g = (I + M)^{-1} h */
   /* scratch, n + m each, nothing kept in them between calls: kkt_res and
    * kkt_corr, the right-hand side [c; -b] and the refined candidate of the

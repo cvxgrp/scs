@@ -1,5 +1,21 @@
 #include "gpu.h"
 
+static void ensure_spmv_buffer(size_t new_buffer_size, size_t *buffer_size,
+                               void **buffer) {
+  if (new_buffer_size > *buffer_size) {
+    if (*buffer != SCS_NULL) {
+      cudaFree(*buffer);
+      *buffer = SCS_NULL;
+    }
+    *buffer_size = 0;
+    if (cudaMalloc(buffer, new_buffer_size) == cudaSuccess) {
+      *buffer_size = new_buffer_size;
+    } else {
+      *buffer = SCS_NULL;
+    }
+  }
+}
+
 void SCS(accum_by_atrans_gpu)(const ScsGpuMatrix *Ag,
                               const cusparseDnVecDescr_t x,
                               cusparseDnVecDescr_t y,
@@ -15,13 +31,7 @@ void SCS(accum_by_atrans_gpu)(const ScsGpuMatrix *Ag,
   (cusparse_handle, CUSPARSE_OPERATION_NON_TRANSPOSE, &onef, Ag->descr, x,
    &onef, y, SCS_CUDA_FLOAT, SCS_CSRMV_ALG, &new_buffer_size);
 
-  if (new_buffer_size > *buffer_size) {
-    if (*buffer != SCS_NULL) {
-      cudaFree(*buffer);
-    }
-    cudaMalloc(buffer, new_buffer_size);
-    *buffer_size = new_buffer_size;
-  }
+  ensure_spmv_buffer(new_buffer_size, buffer_size, buffer);
 
   CUSPARSE_GEN(SpMV)
   (cusparse_handle, CUSPARSE_OPERATION_NON_TRANSPOSE, &onef, Ag->descr, x,
@@ -44,13 +54,7 @@ void SCS(accum_by_a_gpu)(const ScsGpuMatrix *Ag, const cusparseDnVecDescr_t x,
   (cusparse_handle, CUSPARSE_OPERATION_TRANSPOSE, &onef, Ag->descr, x, &onef, y,
    SCS_CUDA_FLOAT, SCS_CSRMV_ALG, &new_buffer_size);
 
-  if (new_buffer_size > *buffer_size) {
-    if (*buffer != SCS_NULL) {
-      cudaFree(*buffer);
-    }
-    cudaMalloc(buffer, new_buffer_size);
-    *buffer_size = new_buffer_size;
-  }
+  ensure_spmv_buffer(new_buffer_size, buffer_size, buffer);
 
   CUSPARSE_GEN(SpMV)
   (cusparse_handle, CUSPARSE_OPERATION_TRANSPOSE, &onef, Ag->descr, x, &onef, y,

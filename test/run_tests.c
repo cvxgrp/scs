@@ -32,14 +32,17 @@
 #include "problems/test_solve_refine.h"
 #include "problems/test_csv_log.h"
 #include "problems/test_lin_sys_solve.h"
+#include "problems/test_linsys_fixes.h"
 #include "problems/test_refine_perturbed.h"
 #include "problems/test_refine_certificate.h"
 #include "problems/test_box_cone.h"
 #include "problems/test_box_cone_t_weight.h"
 #include "problems/test_box_proj.h"
+#include "problems/test_core_audit.h"
 #include "problems/test_deflation.h"
 #include "problems/test_psd_n1.h"
 #include "problems/test_solver_options.h"
+#include "problems/test_time_limit_iter.h"
 #include "problems/test_update_settings.h"
 #include "problems/test_zero_cone.h"
 #include "problems/unbounded_lp.h"
@@ -58,7 +61,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 127
+#define MU_TOTAL_TESTS 147
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -84,6 +87,7 @@ _SKIP(issue_531_proj)
 _SKIP(issue_531)
 _SKIP(sd_and_complex_sd)
 _SKIP(test_psd_metric)
+_SKIP(test_psd_metric_parallel_gamma_and_fallback)
 _SKIP(test_psd_parallel)
 _SKIP(test_psd_parallel_solve)
 _SKIP(test_psd_serial_hold)
@@ -128,6 +132,7 @@ _SKIP(random_prob)
 #include "spectral_cones_problems/several_sum_largest.h"
 #include "spectral_cones_problems/test_ell1_cone.h"
 #include "spectral_cones_problems/test_ell1_and_nuc.h"
+#include "spectral_cones_problems/test_spectral_cones_fixes.h"
 #include "spectral_cones_problems/test_spectral_metric_updates.h"
 #else
 _SKIP(exp_design)
@@ -138,6 +143,10 @@ _SKIP(several_nuc_cone)
 _SKIP(several_logdet_cones)
 _SKIP(test_ell1_cone)
 _SKIP(test_ell1_and_nuc)
+_SKIP(test_sum_largest_large_scale)
+_SKIP(test_logdet_warmstart_after_analytic)
+_SKIP(test_log_cone_ipm_neg_zero)
+_SKIP(test_ell1_cone_proj_direct)
 _SKIP(test_spectral_metric_updates)
 #endif
 
@@ -156,9 +165,11 @@ _SKIP(bench_qap5)
 #if NO_READ_WRITE == 0
 #include "problems/hs21_tiny_qp_rw.h"
 #include "problems/test_rw_settings.h"
+#include "problems/test_rw_zero_nnz.h"
 #else
 _SKIP(hs21_tiny_qp_rw)
 _SKIP(test_rw_settings)
+_SKIP(test_rw_zero_nnz)
 #endif
 
 /* stored as doubles too, see above */
@@ -188,8 +199,12 @@ static void all_tests(void) {
   mu_run_test(test_solve_refine_idle);
   mu_run_test(test_solve_refine_csv);
   mu_run_test(test_csv_log);
+  mu_run_test(test_csv_header_columns);
   mu_run_test(test_solve_refine_correction);
   mu_run_test(test_lin_sys_solve);
+  mu_run_test(test_form_kkt_unsorted_p);
+  mu_run_test(test_pcg_breakdown);
+  mu_run_test(test_csc_duplicates_summed);
   mu_run_test(test_eigcg_gram_factor);
   mu_run_test(test_eigcg_core);
   mu_run_test(test_lin_sys_deflation);
@@ -199,6 +214,7 @@ static void all_tests(void) {
   mu_run_test(complex_PSD);
   mu_run_test(sd_and_complex_sd);
   mu_run_test(test_psd_metric);
+  mu_run_test(test_psd_metric_parallel_gamma_and_fallback);
   mu_run_test(issue_531_proj);
   mu_run_test(issue_531);
   mu_run_test(test_psd_parallel);
@@ -214,6 +230,7 @@ static void all_tests(void) {
   mu_run_test(hs21_tiny_qp);
   mu_run_test(hs21_tiny_qp_rw);
   mu_run_test(test_rw_settings);
+  mu_run_test(test_rw_zero_nnz);
   mu_run_test(qafiro_tiny_qp);
   mu_run_test(infeasible_tiny_qp);
   mu_run_test(infeasible_lp);
@@ -237,6 +254,7 @@ static void all_tests(void) {
   mu_run_test(bench_dualc1);
   mu_run_test(bench_gouldqp2);
   mu_run_test(test_exp_cone);
+  mu_run_test(test_exp_cone_scale_and_fallback);
   mu_run_test(test_dual_exp_cone);
   mu_run_test(test_power_cone);
   mu_run_test(test_power_cone_p09);
@@ -245,6 +263,7 @@ static void all_tests(void) {
   mu_run_test(test_power_cone_infeasible);
   mu_run_test(test_power_cone_small_scale);
   mu_run_test(test_power_cone_proj_tiny_component);
+  mu_run_test(test_power_cone_boundary_exponents);
   mu_run_test(test_soc_size1);
   mu_run_test(test_soc_size2);
   mu_run_test(test_soc_size3);
@@ -255,8 +274,10 @@ static void all_tests(void) {
   mu_run_test(test_box_t_weight_r_y);
   mu_run_test(test_box_t_weight_no_box);
   mu_run_test(test_box_t_weight_stop);
+  mu_run_test(test_box_t_row_check);
   mu_run_test(test_box_proj_kink_trap);
   mu_run_test(test_box_proj_optimality);
+  mu_run_test(test_box_normalize_unscaled);
   mu_run_test(test_psd_n1);
   mu_run_test(test_solved_inaccurate);
   mu_run_test(test_infeasible_inaccurate);
@@ -281,6 +302,9 @@ static void all_tests(void) {
   mu_run_test(test_normalize_roundtrip);
   mu_run_test(test_scs_version);
   mu_run_test(test_time_limit_secs);
+  mu_run_test(test_time_limit_between_checks);
+  mu_run_test(test_time_limit_csv_rows);
+  mu_run_test(test_time_limit_unreached_same_iterates);
   mu_run_test(test_update_settings_time_limit);
   mu_run_test(test_update_settings_matches_init);
   mu_run_test(test_update_settings_refused);
@@ -289,6 +313,9 @@ static void all_tests(void) {
   mu_run_test(test_mixed_cones);
   mu_run_test(test_non_psd_p);
   mu_run_test(test_root_plus_equivalence);
+  mu_run_test(test_norm_inf_nan);
+  mu_run_test(test_aa_reject_lapack);
+  mu_run_test(test_api_guards_and_comp_slack);
   mu_run_test(test_normalize_roundtrip_lp);
   mu_run_test(test_normalize_roundtrip_qp);
   mu_run_test(exp_design);
@@ -299,6 +326,10 @@ static void all_tests(void) {
   mu_run_test(several_logdet_cones);
   mu_run_test(test_ell1_cone);
   mu_run_test(test_ell1_and_nuc);
+  mu_run_test(test_sum_largest_large_scale);
+  mu_run_test(test_logdet_warmstart_after_analytic);
+  mu_run_test(test_log_cone_ipm_neg_zero);
+  mu_run_test(test_ell1_cone_proj_direct);
   mu_run_test(test_spectral_metric_updates);
 }
 int main(void) {

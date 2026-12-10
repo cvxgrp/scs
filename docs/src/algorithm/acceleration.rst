@@ -237,7 +237,9 @@ before anything reads that iteration's iterate. Every 25 iterations SCS
 computes its residuals and runs a check: the :ref:`termination <termination>`
 tests, the time limit, the :ref:`update of the scale <updating_scale>` and
 the tolerances the linear solves read until the next check (the refinement's
-and, for the indirect solvers, CG's; see :ref:`linear_solver`).
+and, for the indirect solvers, CG's; see :ref:`linear_solver`). The time
+limit is also tested at every iteration between checks, and likewise never on
+the iterate of a rejected step: it waits one iteration.
 When the step of a check's iteration is rejected, none of these reads that
 iteration: the check runs at the next iteration instead, which never carries
 an accelerated step, because the rejection has reset the AA state and the

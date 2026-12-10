@@ -22,15 +22,34 @@ scs_float SCS(norm_diff)(const scs_float *a, const scs_float *b, scs_int len) {
 
 scs_float SCS(norm_inf_diff)(const scs_float *a, const scs_float *b,
                              scs_int len) {
-  scs_float tmp, max = 0.0;
+  scs_float tmp, mx = 0.0;
   scs_int i;
   for (i = 0; i < len; ++i) {
     tmp = ABS(a[i] - b[i]);
-    if (tmp > max) {
-      max = tmp;
+    if (!(tmp <= mx)) {
+      if (isnan(tmp)) {
+        return tmp;
+      }
+      mx = tmp;
     }
   }
-  return max;
+  return mx;
+}
+
+/* Tight C loop with NaN propagation (Fortran idamax silently drops NaNs). */
+scs_float SCS(norm_inf)(const scs_float *a, scs_int len) {
+  scs_float tmp, mx = 0.0;
+  scs_int i;
+  for (i = 0; i < len; ++i) {
+    tmp = ABS(a[i]);
+    if (!(tmp <= mx)) {
+      if (isnan(tmp)) {
+        return tmp;
+      }
+      mx = tmp;
+    }
+  }
+  return mx;
 }
 
 /* Single precision uses these loops for every routine, BLAS or not. The ones
@@ -81,18 +100,6 @@ scs_float SCS(norm_2)(const scs_float *v, scs_int len) {
   return (scs_float)sqrt(nmsq);
 }
 
-scs_float SCS(norm_inf)(const scs_float *a, scs_int len) {
-  scs_float tmp, max = 0.0;
-  scs_int i;
-  for (i = 0; i < len; ++i) {
-    tmp = ABS(a[i]);
-    if (tmp > max) {
-      max = tmp;
-    }
-  }
-  return max;
-}
-
 /* axpy a += sc*b */
 void SCS(add_scaled_array)(scs_float *a, const scs_float *b, scs_int n,
                            const scs_float sc) {
@@ -128,7 +135,6 @@ void BLAS(axpy)(blas_int *n, const scs_float *a, const scs_float *x,
                 blas_int *incx, scs_float *y, blas_int *incy);
 void BLAS(scal)(const blas_int *n, const scs_float *sa, scs_float *sx,
                 const blas_int *incx);
-blas_int BLASI(amax)(blas_int *n, const scs_float *x, blas_int *incx);
 
 /* Possibly not working correctly on all platforms.
 scs_float BLAS(lange)(const char *norm, const blas_int *m, const blas_int *n,
@@ -165,39 +171,6 @@ scs_float SCS(norm_2)(const scs_float *v, scs_int len) {
   blas_int bone = 1;
   blas_int blen = (blas_int)len;
   return BLAS(nrm2)(&blen, v, &bone);
-}
-
-/* Possibly not working correctly on all platforms.
-scs_float SCS(norm_inf)(const scs_float *a, scs_int len) {
-  blas_int bone = 1;
-  blas_int blen = (blas_int)len;
-  return BLAS(lange)("Max", &blen, &bone, a, &blen, SCS_NULL);
-}
-*/
-
-scs_float SCS(norm_inf)(const scs_float *a, scs_int len) {
-  /* Follow the semantics of BLASI(lange) for zero-size array. */
-  scs_int idx;
-  blas_int bone = 1;
-  blas_int blen = (blas_int)len;
-  if (len <= 0) {
-    return 0.0;
-  }
-  /* For short vectors the BLAS function-call overhead (pointer args,
-   * Fortran ABI, 1-based index return) exceeds the arithmetic cost.
-   * Use a scalar loop below a threshold. */
-  if (len <= 16) {
-    scs_float mx = 0.0, tmp;
-    scs_int i;
-    for (i = 0; i < len; ++i) {
-      tmp = ABS(a[i]);
-      if (tmp > mx) mx = tmp;
-    }
-    return mx;
-  }
-  idx = (scs_int)BLASI(amax)(&blen, a, &bone);
-  /* Returned idx is 1-based. */
-  return ABS(a[idx - 1]);
 }
 
 /* axpy a += sc*b */

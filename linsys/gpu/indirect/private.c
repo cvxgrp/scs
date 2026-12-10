@@ -428,9 +428,9 @@ static scs_int gpu_eig_project(ScsLinSysWork *p, const scs_float *W,
 }
 
 /* CG's norm. A residual with NaN entries: whether cuBLAS's amax picks one
- * (and so whether the projection is undone) is not specified, as with a
- * BLAS's idamax on the CPU; the solve for g's finiteness check catches NaN
- * either way. */
+ * (and so whether the projection is undone) is not specified, unlike
+ * SCS(norm_inf) on the CPU, which returns NaN; the solve for g's finiteness
+ * check catches NaN either way. */
 static scs_float gpu_eig_norm(ScsLinSysWork *p, const scs_float *r) {
   return cg_gpu_norm(p->cublas_handle, r, p->n);
 }
@@ -797,6 +797,9 @@ static scs_int pcg(ScsLinSysWork *pr, const scs_float *s, scs_float *bg,
     mat_vec(pr, p, Gp);
     /* ptGp = p'Gp */
     CUBLAS(dot)(cublas_handle, n, p, 1, Gp, 1, &ptGp);
+    if (!(ptGp > 0.) || !isfinite(ptGp)) {
+      break;
+    }
     /* alpha = z'r / p'G p */
     alpha = ztr / ptGp;
     neg_alpha = -alpha;

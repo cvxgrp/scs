@@ -210,7 +210,7 @@ static const char *test_solve_refine_idle(void) {
  * test is skipped there; the bug it guards against does not depend on the
  * precision. Checked with QDLDL, where refinement fires on this instance
  * (test_csv_log checks that logging changes nothing at all, with CG and
- * QDLDL, bit for bit where the BLAS allows). */
+ * QDLDL, bit for bit, in builds without USE_LAPACK only). */
 static const char *test_solve_refine_csv(void) {
 #ifdef SFLOAT
   return mu_skipped;

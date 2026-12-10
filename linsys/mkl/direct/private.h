@@ -31,6 +31,7 @@ struct SCS_LIN_SYS_WORK {
   /* These are required for matrix updates */
   scs_int *diag_r_idxs; /* indices where R appears */
   scs_float *diag_p;    /* Diagonal values of P */
+  scs_float *x;         /* scratch solution buffer for PARDISO (size n + m) */
 
   /* The multiplies by K of scs_solve_lin_sys (its warm start, refinement
    * and residual, see private.c), with K in MKL's sparse BLAS. prod_ok = 1

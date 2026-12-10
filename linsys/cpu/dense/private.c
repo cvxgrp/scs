@@ -54,7 +54,7 @@ static void sparse_to_dense(const ScsMatrix *A, scs_float *A_dense) {
   memset(A_dense, 0, (size_t)m * n * sizeof(scs_float));
   for (j = 0; j < n; ++j) {
     for (k = A->p[j]; k < A->p[j + 1]; ++k) {
-      A_dense[j * m + A->i[k]] = A->x[k];
+      A_dense[(size_t)j * m + A->i[k]] = A->x[k];
     }
   }
 }
@@ -79,7 +79,7 @@ static void form_gram(ScsLinSysWork *p, const scs_float *diag_r) {
   scs_float *S = p->S;
   for (j = 0; j < n; ++j) {
     for (i = 0; i < m; ++i) {
-      S[j * m + i] = p->tmp_m[i] * p->A_dense[j * m + i];
+      S[(size_t)j * m + i] = p->tmp_m[i] * p->A_dense[(size_t)j * m + i];
     }
   }
 
@@ -96,8 +96,7 @@ static void form_gram(ScsLinSysWork *p, const scs_float *diag_r) {
 
   /* Add R_x to diagonal */
   for (i = 0; i < n; ++i) {
-    G[i * n + i] += diag_r[i];
-    p->diag_p[i] = 0.;
+    G[(size_t)i * n + i] += diag_r[i];
   }
 
   /* Add P (symmetric, stored upper triangular CSC) */
@@ -105,10 +104,7 @@ static void form_gram(ScsLinSysWork *p, const scs_float *diag_r) {
     for (j = 0; j < n; ++j) {
       for (k = P->p[j]; k < P->p[j + 1]; ++k) {
         i = P->i[k];
-        G[j * n + i] += P->x[k]; /* upper triangle: i <= j */
-        if (i == j) {
-          p->diag_p[j] = P->x[k];
-        }
+        G[(size_t)j * n + i] += P->x[k]; /* upper triangle: i <= j */
       }
     }
   }
@@ -134,9 +130,8 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
   p->r_y_inv = (scs_float *)scs_calloc(A->m, sizeof(scs_float));
   p->tmp_m = (scs_float *)scs_calloc(A->m, sizeof(scs_float));
   p->S = (scs_float *)scs_calloc((size_t)A->m * A->n, sizeof(scs_float));
-  p->diag_p = (scs_float *)scs_calloc(A->n, sizeof(scs_float));
 
-  if (!p->A_dense || !p->G || !p->r_y_inv || !p->tmp_m || !p->S || !p->diag_p) {
+  if (!p->A_dense || !p->G || !p->r_y_inv || !p->tmp_m || !p->S) {
     scs_free_lin_sys_work(p);
     return SCS_NULL;
   }
@@ -260,7 +255,6 @@ void scs_free_lin_sys_work(ScsLinSysWork *p) {
     scs_free(p->r_y_inv);
     scs_free(p->tmp_m);
     scs_free(p->S);
-    scs_free(p->diag_p);
     SCS(lin_sys_shared_free)(&p->sh);
     scs_free(p);
   }

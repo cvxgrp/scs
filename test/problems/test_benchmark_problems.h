@@ -87,8 +87,10 @@ typedef struct {
  * pass a point with t off 1 whose rows meet their bounds only up to |t - 1|
  * times the bound. SCS 3.3.2, which weighted the t row like an inequality,
  * returned such points as solved on GOULDQP2. Since #548 the t row is
- * weighted like an equality (test_box_cone_t_weight.h). Computed in double
- * whatever the precision of the build.
+ * weighted far more heavily (BOX_T_RY_FACTOR), and SCS stops solved only
+ * when the t row also passes the primal test on its own entries
+ * (box_t_row_converged in src/scs.c; test_box_cone_t_weight.h). Computed in
+ * double whatever the precision of the build.
  */
 static double bench_bounds_violation(const ScsData *d, const ScsCone *k,
                                      const scs_float *x) {

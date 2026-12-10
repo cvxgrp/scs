@@ -83,15 +83,21 @@ src/rw.o	: src/rw.c $(INC_FILES)
 src/linalg.o: src/linalg.c $(INC_FILES)
 src/ctrlc.o : src/ctrlc.c $(INC_FILES)
 src/scs_version.o: src/scs_version.c $(INC_FILES)
+src/normalize.o: src/normalize.c $(INC_FILES)
 
-$(DIRSRC)/private.o: $(DIRSRC)/private.c  $(DIRSRC)/private.h
-$(INDIRSRC)/private.o: $(INDIRSRC)/private.c $(INDIRSRC)/private.h
-$(DENSESRC)/private.o: $(DENSESRC)/private.c  $(DENSESRC)/private.h
-$(MKLSRC)/private.o: $(MKLSRC)/private.c  $(MKLSRC)/private.h
-# --coverage is a host compiler option, so nvcc needs it via -Xcompiler.
-$(CUDSSSRC)/private.o: $(CUDSSSRC)/private.c  $(CUDSSSRC)/private.h
-	$(CUCC) $(INCLUDE) $(patsubst --coverage,-Xcompiler=--coverage,$(CUSTOM_FLAGS)) $(CUDSS_FLAGS) -I$(CUDSSSRC) -c $(CUDSSSRC)/private.c -o $@
-$(ACCELSRC)/private.o: $(ACCELSRC)/private.c  $(ACCELSRC)/private.h
+$(DIRSRC)/private.o: $(DIRSRC)/private.c $(DIRSRC)/private.h $(INC_FILES)
+$(INDIRSRC)/private.o: $(INDIRSRC)/private.c $(INDIRSRC)/private.h $(INC_FILES)
+$(DENSESRC)/private.o: $(DENSESRC)/private.c $(DENSESRC)/private.h $(INC_FILES)
+$(MKLSRC)/private.o: $(MKLSRC)/private.c $(MKLSRC)/private.h $(INC_FILES)
+ifneq ($(ISWINDOWS), 1)
+CUDSS_PIC = -Xcompiler=-fPIC
+else
+CUDSS_PIC =
+endif
+# --coverage, OPT, and -fPIC are host compiler options, so nvcc needs them via -Xcompiler.
+$(CUDSSSRC)/private.o: $(CUDSSSRC)/private.c $(CUDSSSRC)/private.h $(INC_FILES)
+	$(CUCC) $(INCLUDE) $(addprefix -Xcompiler=,$(OPT)) $(CUDSS_PIC) $(patsubst --coverage,-Xcompiler=--coverage,$(CUSTOM_FLAGS)) $(CUDSS_FLAGS) -I$(CUDSSSRC) -c $(CUDSSSRC)/private.c -o $@
+$(ACCELSRC)/private.o: $(ACCELSRC)/private.c $(ACCELSRC)/private.h $(INC_FILES)
 $(LINSYS)/scs_matrix.o: $(LINSYS)/scs_matrix.c $(LINSYS)/scs_matrix.h
 $(LINSYS)/eigcg.o: $(LINSYS)/eigcg.c $(LINSYS)/eigcg.h
 $(LINSYS)/csparse.o: $(LINSYS)/csparse.c $(LINSYS)/csparse.h

@@ -494,6 +494,9 @@ static const char *test_time_limit_secs(void) {
   ScsInfo info = {0};
   scs_int exitflag;
 
+#ifdef NO_TIMER
+  return mu_skipped; /* no clock: the limit is never reached */
+#endif
   _OPTS_SETUP(-2.0, 1.0);
   stgs->time_limit_secs = 1e-10; /* fires before first iteration */
   stgs->max_iters = 100000;       /* large enough so max_iters is not the cause */

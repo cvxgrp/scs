@@ -128,19 +128,12 @@ ScsMatrix *SCS(form_kkt)(const ScsMatrix *A, const ScsMatrix *P,
   if (P) {
     /* R_x + P in top left */
     for (j = 0; j < n; j++) { /* cols */
+      scs_int has_diag = 0;
       diag_p[j] = 0.;
-      /* empty column, add diagonal  */
-      if (P->p[j] == P->p[j + 1]) {
-        K->i[count] = j;
-        K->p[count] = j;
-        K->x[count] = diag_r[j];
-        diag_r_idxs[j] = count; /* store the indices where diag_r occurs */
-        count++;
-      }
       for (h = P->p[j]; h < P->p[j + 1]; h++) {
         i = P->i[h]; /* row */
         if (i > j) { /* only upper triangular needed */
-          break;
+          continue;
         }
         if (upper) {
           K->i[count] = i;
@@ -156,16 +149,16 @@ ScsMatrix *SCS(form_kkt)(const ScsMatrix *A, const ScsMatrix *P,
           diag_p[j] = P->x[h];
           K->x[count] += diag_r[j];
           diag_r_idxs[j] = count; /* store the indices where diag_r occurs */
+          has_diag = 1;
         }
         count++;
-        /* reached the end without adding diagonal, do it now */
-        if ((i < j) && (h + 1 == P->p[j + 1] || P->i[h + 1] > j)) {
-          K->i[count] = j;
-          K->p[count] = j;
-          K->x[count] = diag_r[j];
-          diag_r_idxs[j] = count; /* store the indices where diag_r occurs */
-          count++;
-        }
+      }
+      if (!has_diag) {
+        K->i[count] = j;
+        K->p[count] = j;
+        K->x[count] = diag_r[j];
+        diag_r_idxs[j] = count; /* store the indices where diag_r occurs */
+        count++;
       }
     }
   } else {
