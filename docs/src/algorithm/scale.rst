@@ -158,10 +158,14 @@ takes, never the solution.
 
 Why 300: a screen of factors 1, 10, 30, 100, 300 and 1000 with the row's
 test, on 492 benchmark problems (483 of them with box cones) at eps
-:math:`10^{-4}` and :math:`10^{-6}` plus QPLIB 8515 at :math:`10^{-4}`, one
-run each from the default start, with QDLDL on one thread on 64-bit ARM
-Linux, every status checked independently against the problem's KKT
-conditions at 10 times eps:
+:math:`10^{-4}` and :math:`10^{-6}`, plus one QP at :math:`10^{-4}` that a
+QP benchmark harness had loaded wrongly (QPLIB 8515 with each off-diagonal
+objective entry counted twice; only factor 1, with or without the row's
+test, and 300 solved that run, and over 9 starts 300 solved it from 2, 1000
+with the row's test from none; posed as QPLIB poses it, SCS solves it in 25
+iterations), one run each from the default start, with QDLDL on one thread
+on 64-bit ARM Linux, every status checked independently against the
+problem's KKT conditions at 10 times eps:
 
 - 300 and 1000 solved the most: 471 and 470 of 493 problems at
   :math:`10^{-4}`, 455 and 456 of 492 at :math:`10^{-6}`. 300 was within
@@ -178,17 +182,14 @@ conditions at 10 times eps:
   at :math:`10^{-6}`).
 - Within noise the choice is holistic. 300 verified more certificates of
   infeasibility (52 against 50 of 58 runs: one problem, cplex1, at both
-  eps), solved QPLIB 8515 from the default start where 1000 reached the
-  time limit, and anchors :math:`\tau` 0.3 times as firmly as 1000. It
-  holds :math:`t` a little less tightly: where SCS stops at eps
-  :math:`10^{-4}`, the 90th percentile of :math:`|t - 1|` is
-  :math:`9.0 \times 10^{-6}` against :math:`5.5 \times 10^{-6}`. Neither the
-  certificates nor 8515 carried over to the suites below: there 300, 1000
-  and SCS 3.3.2 all certified cplex1; on the CPU 1000 without the row's
-  test certified vol1 at :math:`10^{-6}` and :math:`10^{-8}` where 300 did
-  not (on the GPU each certified it where the other did not), and 1000
-  solved 8515 on the CPU where 300 reached the time limit (on the GPU both
-  reached it).
+  eps) and anchors :math:`\tau` 0.3 times as firmly as 1000. It holds
+  :math:`t` a little less tightly: where SCS stops at eps :math:`10^{-4}`,
+  the 90th percentile of :math:`|t - 1|` is :math:`9.0 \times 10^{-6}`
+  against :math:`5.5 \times 10^{-6}`. The certificates did not carry over
+  to the suites below: there 300, 1000 and SCS 3.3.2 all certified cplex1,
+  and on the CPU 1000 without the row's test certified vol1 at
+  :math:`10^{-6}` and :math:`10^{-8}` where 300 did not (on the GPU each
+  certified it where the other did not).
 - Over 9 starting scales on the 163 runs where the candidates differed, 300 had
   the most expected solves, 923.1 of 985 against 922.1 for 1000 with the test
   and 921.1 without it (300 against 1000 with the test: 16 runs better, 12
@@ -198,19 +199,18 @@ conditions at 10 times eps:
   it had the lowest penalized time, 0.992 times 1000's (95% interval 0.957 to
   1.027); 1000 without the test was a little lower (300 took 1.008 times its
   time, 0.966 to 1.050). All of these are within noise. cplex1's certificates
-  came from the default start only (1 of 9 at each eps), and 8515 solved from 2
-  of 9 starts at 300 against none at 1000.
+  came from the default start only (1 of 9 at each eps).
 
 On the full CPU benchmark suite (MKL Pardiso on 4 threads, AMD Milan x86-64,
 one run per problem and eps, every status checked the same way), 300 with
 the row's test solved as many problems as 1000 without it, within noise, at
-every eps: 636 against 640 of 675 at :math:`10^{-4}`, 512 against 508 of 548
-at :math:`10^{-5}`, 567 against 566 of 634 at :math:`10^{-6}` and 26 against
-27 of 29 at :math:`10^{-8}`. Problems without a box cone (the SDPs) are the
-same runs in both. Both solved more than SCS 3.3.2 from :math:`10^{-4}` to
-:math:`10^{-6}`. On the GPU suite (cuDSS on an NVIDIA A100) the same held: 636
-against 632 at :math:`10^{-4}`, 516 against 514 at :math:`10^{-5}`, 572
-against 574 at :math:`10^{-6}` and 27 against 26 at :math:`10^{-8}`, each
+every eps: 637 against 640 of 675 at :math:`10^{-4}`, 513 against 509 of 548
+at :math:`10^{-5}`, 567 each of 634 at :math:`10^{-6}` and 26 against 27 of
+29 at :math:`10^{-8}`. Problems without a box cone (the SDPs) are the same
+runs in both. Both solved more than SCS 3.3.2 from :math:`10^{-4}` to
+:math:`10^{-6}`. On the GPU suite (cuDSS on an NVIDIA A100) the same held: 637
+against 633 at :math:`10^{-4}`, 517 against 515 at :math:`10^{-5}`, 572
+against 575 at :math:`10^{-6}` and 27 against 26 at :math:`10^{-8}`, each
 within noise. There the Mittelmann LPs took longer at 300, from more
 iterations, in three single runs: fhnw-binschedule1 at :math:`10^{-4}` and
 :math:`10^{-5}` ran to the 1,800 s limit against 152 s and 192 s, its points
@@ -252,14 +252,6 @@ Known cases at 300, against 1000 (details in :code:`include/glbopts.h`):
   the CPU suite, rocI-4-11 at :math:`10^{-5}`, map16715-04 at :math:`10^{-4}`
   and supportcase7 at :math:`10^{-5}`, where 300 reached the 300 s limit and
   1000 without the row's test took 0.8 s, 35 s and 31 s.
-- QPLIB 8515 at eps :math:`10^{-4}`, after normalization, has a :math:`b`
-  entry of 9.46 for :math:`t`, so the weight's pull on :math:`\tau` is about
-  270 times :code:`TAU_FACTOR` at 300 (about 900 times at 1000). Whether it
-  stalls depends on the path: at 300 it solved from the default start with
-  QDLDL on ARM and reached the 300 s limit with MKL on x86, and 1000 did the
-  reverse. With the weight of SCS 3.3 it stops in 25 iterations, as SCS
-  3.3.2 does; 3.3.2 itself stalls on it at eps :math:`2 \times 10^{-5}` and
-  below.
 
 This weight needs an exact box projection (see above): with the weight at
 1000, a projection that stopped short of the true :math:`t` made the solve
