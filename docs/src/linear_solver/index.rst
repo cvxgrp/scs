@@ -131,10 +131,11 @@ is a floor under SCS's residuals that no number of iterations removes. At
 SCS's tolerance where the rows are dense: with a tolerance of
 :math:`4 \epsilon`, single-precision conjugate gradients left :math:`g` at
 3.4 epsilons of its terms on random SOCPs with 100 variables and dense rows,
-and 72 of 100 ran to :code:`max_iters` or the time limit; refined to the
-halving stop, none did, and single precision with conjugate gradients was
-about three times faster over 500 random SOCPs. In double precision the
-floor is about :math:`10^{-6}` of SCS's tolerance at :math:`10^{-9}`.
+and 72 of 100 ran to their iteration limit, 20,000, or to the time limit;
+refined to the halving stop, none did, and single precision with conjugate
+gradients was about three times faster over 500 random SOCPs. In double
+precision the floor is about :math:`10^{-6}` of SCS's tolerance at
+:math:`10^{-9}`.
 
 The size is computed row by row, from the entries each row actually
 multiplies, rather than as

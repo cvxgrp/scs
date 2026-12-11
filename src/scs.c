@@ -157,13 +157,16 @@ static inline void normalize_v(scs_float *v, scs_int len);
 
 /* ======================== Printing / Output ======================== */
 
+/* The iteration column is as wide as HEADER[0], 7 characters: rows stay
+ * aligned up to 9,999,999 iterations, 10 times the default max_iters.
+ * LINE_LEN is the width of the header row, which the rules match. */
 static const char *HEADER[] = {
-    " iter ",    " pri res ", " dua res ", "   gap   ",
+    "  iter ",   " pri res ", " dua res ", "   gap   ",
     "   obj   ", "  scale  ", " time (s)",
 };
 static const scs_int HSPACE = 9;
 static const scs_int HEADER_LEN = 7;
-static const scs_int LINE_LEN = 66;
+static const scs_int LINE_LEN = 67;
 
 static void print_init_header(const ScsData *d, const ScsCone *k,
                               const ScsSettings *stgs) {
