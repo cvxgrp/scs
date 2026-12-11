@@ -18,7 +18,7 @@ This module provides the :code:`SCS` class which is initialized using:
                   linear_solver=scs.LinearSolver.AUTO,
                   verbose=True,
                   normalize=True,
-                  max_iters=int(1e5),
+                  max_iters=int(1e6),
                   scale=0.1,
                   adaptive_scale=True,
                   adaptive_diag_scale=True,

@@ -33,7 +33,21 @@ extern "C" {
 
 /* DEFAULT SOLVER PARAMETERS AND SETTINGS --------------------------     */
 /* If you update any of these you must update the documentation manually */
-#define MAX_ITERS (100000)
+/* MAX_ITERS: the default max_iters, the most iterations a solve runs. A solve
+ * that has not converged by then returns what its last iterate gives, with an
+ * inaccurate status (see src/scs.c). 1e6 since SCS 3.4.0 (1e5 before), because
+ * some problems need more than 1e5: on the benchmark sets of the docs (run
+ * with max_iters 1e6, every status checked independently at 10 times the
+ * tolerance), 12 of the 87 SDPs SCS solved at 1e-4 on the CPU took more than
+ * 1e5 iterations, and at 1e-6 25 of the 62 SDPs, 7 of the 331 LPs and 3 of the
+ * 148 QPs did. Cost: a solve that does not converge runs ten times as many
+ * iterations before it stops, so up to ten times as long (on the benchmarks'
+ * CPU host the Netlib LP forplan at 1e-6 ran 1e6 iterations without
+ * converging, in 66 s). time_limit_secs bounds the time whatever the limit,
+ * and a smaller max_iters bounds the iterations (1e5 gives the old limit).
+ * The limit only ends the loop and keeps AA off the last iteration, so a solve
+ * that stops before 1e5 iterations is the same bit for bit at either limit. */
+#define MAX_ITERS (1000000)
 #define EPS_REL (1E-4)
 #define EPS_ABS (1E-4)
 #define EPS_INFEAS (1E-7)
@@ -604,12 +618,13 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * starting scales near the default on x86 (-march=x86-64-v3, AMD and Intel)
  * and 26 of 41 on an Apple M4, so CI's single-precision tests failed on AMD
  * runners. With QDLDL at eps 1e-5 and default settings it stalled from 8
- * (AMD) and 17 (M4) of 41. At 1000, none of either. A CG floor of 1e-7
- * removed the CG stall at 1e4, while at 1000 even 1e-5 causes none. At 300
- * the test suites pass in single precision (macOS arm64 with clang and
- * gcc-16, Linux arm64 with gcc; QDLDL, CG and Accelerate); the 41-start
- * counts were not repeated. The absolute floor remains a weakness: any
- * change that makes tau smaller in single precision can stall CG again.
+ * (AMD) and 17 (M4) of 41. (All these runs had max_iters 100,000, the default
+ * then; a stall is a run that reached it.) At 1000, none of either. A CG
+ * floor of 1e-7 removed the CG stall at 1e4, while at 1000 even 1e-5 causes
+ * none. At 300 the test suites pass in single precision (macOS arm64 with
+ * clang and gcc-16, Linux arm64 with gcc; QDLDL, CG and Accelerate); the
+ * 41-start counts were not repeated. The absolute floor remains a weakness:
+ * any change that makes tau smaller in single precision can stall CG again.
  *
  * What it needs. The box projection must be exact (proj_box_cone): with the
  * weight at 1000, a projection that stopped short of t* made ADMM cycle.
@@ -737,8 +752,8 @@ static inline void *scs_calloc(size_t count, size_t size) {
  * epsilons) it can be above SCS's tolerance where rows are dense. With
  * G_TOL_EPS 4, single-precision CG's g stopped at 3.4 epsilons of its terms
  * (median) on random SOCPs with 100 variables and dense rows, and 72 of 100 ran
- * to max_iters or the time limit; with 0.25, none did, and over all 500 random
- * SOCPs single-precision CG was about three times faster
+ * to their max_iters, 20,000, or the time limit; with 0.25, none did, and over
+ * all 500 random SOCPs single-precision CG was about three times faster
  * (test_g_accuracy_iteration solves one like them). With 1, CG's g stopped at
  * 0.8 epsilons and some runs still reached the floor; lower than 0.25 gives the
  * same g with more rejected steps. In double precision the floor is about 1e-6
