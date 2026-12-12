@@ -146,8 +146,9 @@ solver's version and settings.
 PDLP in OR-Tools 9.15 accepts only diagonal QP objectives, and OSQP, ProxQP,
 PDLP, PIQP, HiGHS and cuOpt have no semidefinite cone. cuOpt appears as two
 single methods, with its ``method`` setting forced: PDLP, a first-order
-method, on the LPs, and barrier, an interior-point method, on the QPs (cuOpt
-26.10.1 solves every problem with a quadratic objective by barrier).
+method, on the LPs, and barrier, an interior-point method, on the QPs, because
+cuOpt's PDLP does not handle QPs (cuOpt 26.10.1 solves every problem with a
+quadratic objective by barrier).
 
 **Verification.** Whatever status a solver reports, the harness recomputes
 each answer's relative primal residual, dual residual and duality gap, or a
@@ -852,7 +853,8 @@ Notes on individual solvers
 * **cuOpt.** Shown with its ``method`` setting forced to a single method (its
   default, concurrent, races several methods on an LP): PDLP on the LP and
   Mittelmann sets, at the target tolerance, and barrier on the QPs, at its
-  default tolerances. At :math:`10^{-4}` its PDLP reports 349 of the 354 LPs
+  default tolerances, since its PDLP does not handle QPs. At :math:`10^{-4}`
+  its PDLP reports 349 of the 354 LPs
   optimal, and 137 of those fail the check; on the Mittelmann set 36 of the 37,
   and 12 fail. Like OR-Tools PDLP, it stops on a relative L2-norm rule, which
   can leave larger residuals in the infinity norm used here. Its barrier
