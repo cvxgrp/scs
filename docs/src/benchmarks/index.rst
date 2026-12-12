@@ -147,9 +147,7 @@ PDLP in OR-Tools 9.15 accepts only diagonal QP objectives, and OSQP, ProxQP,
 PDLP, PIQP, HiGHS and cuOpt have no semidefinite cone. cuOpt appears as two
 single methods, with its ``method`` setting forced: PDLP, a first-order
 method, on the LPs, and barrier, an interior-point method, on the QPs (cuOpt
-26.10.1 solves every problem with a quadratic objective by barrier); its
-default concurrent mode, which races several methods on an LP, is in the
-results repository.
+26.10.1 solves every problem with a quadratic objective by barrier).
 
 **Verification.** Whatever status a solver reports, the harness recomputes
 each answer's relative primal residual, dual residual and duality gap, or a
