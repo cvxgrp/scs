@@ -856,22 +856,11 @@ Notes on individual solvers
   Mittelmann sets, at the target tolerance, and barrier on the QPs, at its
   default tolerances. At :math:`10^{-4}` its PDLP reports 349 of the 354 LPs
   optimal, and 137 of those fail the check; on the Mittelmann set 36 of the 37,
-  and 12 fail. Two things contribute, the second the larger on the 354
-  LPs. Like OR-Tools PDLP, it stops on a relative L2-norm rule, which can
-  leave larger residuals in the infinity norm used here. And cuOpt is scored
-  on the constraint duals it returns. The harness gives cuOpt each variable
-  bound as a constraint row, so the multiplier of an active bound has to come
-  back as a constraint dual; in cuOpt 26.10.1 the bundled PSLP presolver's
-  postsolve can leave the multiplier of a bound that presolve derived from a
-  constraint row in the variables' reduced costs instead, and the returned
-  duals then fail the dual residual check. Failed returns whose dual residual
-  is at least 100 times the one cuOpt reports for its presolved problem, the
-  mark of this defect, make up 77 of the 137 on the LPs and 5 of the 12 on
-  the Mittelmann set. The defect is fixed in PSLP 0.3 and in cuOpt's
-  development branch, but in no cuOpt release as of December 2026. Its
-  barrier reports 155 of the 157 QPs optimal at :math:`10^{-4}`, and the check
-  rejects 1 of them; it stops with a numerical error on the QPLIB instance
-  ``9002`` and reaches the time limit on ``9008``.
+  and 12 fail. Like OR-Tools PDLP, it stops on a relative L2-norm rule, which
+  can leave larger residuals in the infinity norm used here. Its barrier
+  reports 155 of the 157 QPs optimal at :math:`10^{-4}`, and the check rejects
+  1 of them; it stops with a numerical error on the QPLIB instance ``9002``
+  and reaches the time limit on ``9008``.
 * **PDLP (OR-Tools).** The same L2-relative termination rule applies, with a
   milder effect: at a requested :math:`10^{-4}`, 28 of its 311 "optimal" LP
   returns fail the :math:`10^{-3}` check, and at a requested :math:`10^{-5}`,
