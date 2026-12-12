@@ -31,7 +31,7 @@ tolerance):
 * **Ahead of the other first-order solvers.** On every QP and LP set each of
   them ran, both SCS backends verify more problems than OSQP, ProxQP and
   OR-Tools PDLP, in less time. On the LP sets SCS also verifies more problems
-  than cuOpt's PDLP, and in less time except on the Mittelmann set.
+  than cuOpt's GPU PDLP, and in less time except on the Mittelmann set.
 * **Ahead of interior-point and simplex solvers on large LPs.** On the CPU, SCS
   verifies more of the largest LPs and of the Mittelmann LPs than Clarabel,
   PIQP or HiGHS, in less time, and over all 354 LPs SCS with cuDSS verifies

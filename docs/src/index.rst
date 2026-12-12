@@ -98,7 +98,7 @@ the largest LPs. On Hans Mittelmann's set of large LPs SCS verifies 27 of the
 solver tested. On every QP and LP set, both SCS backends verify more problems
 than each of the other first-order solvers that ran it (OSQP, ProxQP and
 OR-Tools PDLP), in less time, and on every LP set they verify more than cuOpt's
-PDLP. On the CPU, SCS verifies more of the largest LPs and of the Mittelmann
+GPU PDLP. On the CPU, SCS verifies more of the largest LPs and of the Mittelmann
 LPs than any interior-point or simplex solver tested, in less geometric mean
 time. Over all 157 QPs, most of them small, the interior-point solvers, cuOpt's
 GPU barrier among them, verify as many problems as SCS or a few more: cuOpt's
