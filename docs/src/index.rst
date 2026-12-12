@@ -93,46 +93,45 @@ SCS is built for large problems. At a target accuracy of :math:`10^{-4}`
 (SCS's default tolerance), SCS with the cuDSS GPU backend verifies 39 of the 40
 largest QPs and 85 of the 89 largest LPs of the standard test sets, more than
 any other solver we tested, and it has the lowest geometric mean solve time on
-the largest LPs; NVIDIA cuOpt verifies 38 of the largest QPs, in less time, and
-is first on them at tighter targets. On Hans Mittelmann's set of large LPs SCS
-verifies 27 of the 37 instances within the 30-minute limit on both backends,
-more than any other solver tested; cuOpt verifies 25, in less time. On every QP
-and LP set, both SCS backends verify more problems than the other first-order
-solvers (OSQP, ProxQP and OR-Tools PDLP), in less time, and on every LP set
-they verify more than cuOpt. On the CPU, SCS verifies more of the largest LPs
-and of the Mittelmann LPs than any interior-point solver, in less geometric
-mean time. Over all 157 QPs, the interior-point solvers, cuOpt's GPU barrier
-among them, verify as many problems as SCS or a few more, in less time: cuOpt
-154, PIQP 153 and Clarabel 152, against 152 for SCS. On semidefinite programs
-SCS verifies the most problems of the solvers shown on the benchmarks page.
-The same solver also handles the second-order, exponential and power cones.
-When a problem has no solution, SCS returns a certificate of infeasibility or
-unboundedness. Every solution, from every solver, is checked against the same
-independent residual test, so solvers with different ideas of "tolerance" are
-compared fairly. The methodology, all test sets including SDPs and infeasible
-problems, and the raw data are on the :ref:`benchmarks page <benchmarks>`.
+the largest LPs. On Hans Mittelmann's set of large LPs SCS verifies 27 of the
+37 instances within the 30-minute limit on both backends, more than any other
+solver tested. On every QP and LP set, both SCS backends verify more problems
+than each of the other first-order solvers that ran it (OSQP, ProxQP and
+OR-Tools PDLP), in less time, and on every LP set they verify more than cuOpt's
+PDLP. On the CPU, SCS verifies more of the largest LPs and of the Mittelmann
+LPs than any interior-point or simplex solver tested, in less geometric mean
+time. Over all 157 QPs, most of them small, the interior-point solvers, cuOpt's
+GPU barrier among them, verify as many problems as SCS or a few more: cuOpt's
+barrier 154, PIQP 152 and Clarabel 152, against 152 for SCS. On semidefinite
+programs at the same :math:`10^{-4}` target SCS verifies the most problems of
+the solvers shown on the benchmarks page. The same solver also handles the
+second-order, exponential and power cones. When a problem has no solution, SCS
+returns a certificate of infeasibility or unboundedness. Every solution, from
+every solver, is checked against the same independent residual test, so solvers
+with different ideas of "tolerance" are compared fairly. The methodology, all
+test sets including SDPs and infeasible problems, and the raw data are on the
+:ref:`benchmarks page <benchmarks>`.
 
 .. figure:: files/bench/landing_grid.png
    :width: 100 %
    :align: center
-   :alt: Performance profiles and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set
+   :alt: Performance profiles, verified solves and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set
 
    Largest quarter of the Maros-Meszaros and QPLIB QPs (top), largest quarter
    of the Netlib, Kennington and MIPLIB-relaxation LPs (middle) and the
    Mittelmann large-LP set (bottom), at a target accuracy of
    :math:`10^{-4}`. SCS with cuDSS verifies the most problems in all three
    (as many as SCS on the CPU on the largest QPs and on the Mittelmann set) and
-   has the lowest geometric mean time on the largest LPs; NVIDIA cuOpt has the
-   lowest time on the largest QPs and on the Mittelmann set. Left: fraction of
-   problems solved within a factor :math:`\tau` of the fastest solver. Right:
-   shifted geometric mean solve time with failures charged three times the time
-   limit, and the number of verified solves; solvers are ordered by verified
-   solves, then time.
+   has the lowest geometric mean time on the largest LPs. Left: fraction of
+   problems solved within a factor :math:`\tau` of the fastest solver. Middle:
+   number of verified solves (higher is better). Right: shifted geometric mean
+   solve time, with failures charged three times the time limit (lower is
+   better). Solvers are ordered by verified solves, then time.
 
 .. figure:: files/bench/infeas_pair.png
    :width: 100 %
    :align: center
-   :alt: Performance profile and geometric mean time to a verified certificate on the 29 infeasible Netlib LPs
+   :alt: Performance profile, verified certificates and geometric mean time to a verified certificate on the 29 infeasible Netlib LPs
 
    Infeasibility detection on the 29 infeasible Netlib LPs at a target of
    :math:`10^{-8}`, for the solvers that return certificates: a solve is a
