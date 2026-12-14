@@ -89,28 +89,14 @@ Features
 Performance
 -----------
 
-SCS is built for large problems. At a target accuracy of :math:`10^{-4}`
-(SCS's default tolerance), SCS with the cuDSS GPU backend verifies 39 of the 40
-largest QPs and 85 of the 89 largest LPs of the standard test sets, more than
-any other solver we tested, and it has the lowest geometric mean solve time on
-the largest LPs. On Hans Mittelmann's set of large LPs SCS verifies 27 of the
-37 instances within the 30-minute limit on both backends, more than any other
-solver tested. On every QP and LP set, both SCS backends verify more problems
-than each of the other first-order solvers that ran it (OSQP, ProxQP and
-OR-Tools PDLP), in less time, and on every LP set they verify more than cuOpt's
-GPU PDLP. On the CPU, SCS verifies more of the largest LPs and of the Mittelmann
-LPs than any interior-point or simplex solver tested, in less geometric mean
-time. Over all 157 QPs, most of them small, the interior-point solvers, cuOpt's
-GPU barrier among them, verify as many problems as SCS or a few more: cuOpt's
-barrier 154, PIQP 152 and Clarabel 152, against 152 for SCS. On semidefinite
-programs at the same :math:`10^{-4}` target SCS verifies the most problems of
-the solvers shown on the benchmarks page. The same solver also handles the
-second-order, exponential and power cones. When a problem has no solution, SCS
-returns a certificate of infeasibility or unboundedness. Every solution, from
-every solver, is checked against the same independent residual test, so solvers
-with different ideas of "tolerance" are compared fairly. The methodology, all
-test sets including SDPs and infeasible problems, and the raw data are on the
-:ref:`benchmarks page <benchmarks>`.
+SCS is built for large problems. At its default tolerance of :math:`10^{-4}`,
+SCS verifies 39 of the 40 largest QPs (Maros-Meszaros and QPLIB), 27 of Hans
+Mittelmann's 37 large LPs and, with the cuDSS GPU backend, 85 of the 89 largest
+LPs (Netlib, Kennington and MIPLIB 2017 relaxations). Each count is the highest
+of the solvers on the :ref:`benchmarks page <benchmarks>`, and SCS with cuDSS
+also has the lowest geometric mean time on the largest LPs. Every solution,
+from every solver, is checked independently against the problem data; the page
+gives the test sets, methodology and raw data.
 
 .. figure:: files/bench/landing_grid.png
    :width: 100 %
