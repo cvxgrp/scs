@@ -92,7 +92,7 @@ Performance
 SCS is built for large problems. At its default tolerance of :math:`10^{-4}`,
 SCS verifies 39 of the 40 largest QPs (Maros-Meszaros and QPLIB), 27 of Hans
 Mittelmann's 37 large LPs and, with the cuDSS GPU backend, 85 of the 89 largest
-LPs (Netlib, Kennington and MIPLIB 2017 relaxations). Each count is the highest
+LPs (Kennington and MIPLIB 2017 relaxations). Each count is the highest
 of the solvers on the :ref:`benchmarks page <benchmarks>`, and SCS with cuDSS
 also has the lowest geometric mean time on the largest LPs. Every solution,
 from every solver, is checked independently against the problem data; the page
@@ -103,30 +103,17 @@ gives the test sets, methodology and raw data.
    :align: center
    :alt: Performance profiles, verified solves and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set
 
-   Largest quarter of the Maros-Meszaros and QPLIB QPs (top), largest quarter
-   of the Netlib, Kennington and MIPLIB-relaxation LPs (middle) and the
-   Mittelmann large-LP set (bottom), at a target accuracy of
-   :math:`10^{-4}`. SCS with cuDSS verifies the most problems in all three
-   (as many as SCS on the CPU on the largest QPs and on the Mittelmann set) and
-   has the lowest geometric mean time on the largest LPs. Left: fraction of
-   problems solved within a factor :math:`\tau` of the fastest solver. Middle:
-   number of verified solves (higher is better). Right: shifted geometric mean
-   solve time, with failures charged three times the time limit (lower is
-   better). Solvers are ordered by verified solves, then time.
+   Left: performance profiles. Middle: verified solves. Right: shifted
+   geometric mean solve time, each failure charged three times the time limit.
 
 .. figure:: files/bench/infeas_pair.png
    :width: 100 %
    :align: center
    :alt: Performance profile, verified certificates and geometric mean time to a verified certificate on the 29 infeasible Netlib LPs
 
-   Infeasibility detection on the 29 infeasible Netlib LPs at a target of
-   :math:`10^{-8}`, for the solvers that return certificates: a solve is a
-   certificate of infeasibility or unboundedness verified from the problem data
-   at ten times the target. SCS certifies the most, 27 with cuDSS and 26 on
-   the CPU, and 26 or more at every target from :math:`10^{-4}` to
-   :math:`10^{-8}`. These are small problems (a median of 460
-   variables), so this tests detection rather than speed at scale; settings
-   are described on the :ref:`benchmarks page <bench_infeasible>`.
+   Infeasibility detection, panels as above. A solve here is an infeasibility
+   certificate verified against the problem data; see the
+   :ref:`benchmarks page <bench_infeasible>`.
 
 
 Development
