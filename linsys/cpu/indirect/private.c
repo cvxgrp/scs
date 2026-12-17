@@ -436,7 +436,6 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
   }
   set_preconditioner(p);
 
-  p->tot_cg_its = 0;
   /* eigCG deflation, with all of its memory (linsys/eigcg.h): setup fails,
    * with a message, if that cannot be allocated */
   if (SCS(eigcg_init)(&p->dfl, p, &eig_ops, p->n) != 0) {
@@ -498,6 +497,7 @@ static scs_int plain_solve(ScsLinSysWork *p, scs_float *b, const scs_float *s,
    * are added to the iteration count so the matvec accounting stays honest
    * (never -1 here: the CPU's ops cannot fail) */
   cg_its += SCS(eigcg_end_solve)(&p->dfl);
+  (void)cg_its; /* read only by the VERBOSITY > 1 print below */
 
   /* b[n:] = -ry */
   SCS(scale_array)(&(b[p->n]), -1., p->m);
@@ -505,7 +505,6 @@ static scs_int plain_solve(ScsLinSysWork *p, scs_float *b, const scs_float *s,
   accum_by_a(p, b, &(b[p->n]));
   /* b[n:] = R_y^{-1} (Ax - ry) = y */
   scale_by_r_y_inv(&(b[p->n]), p);
-  p->tot_cg_its += cg_its;
 #if VERBOSITY > 1
   scs_printf("tol %.3e\n", tol);
   scs_printf("cg_its %i\n", (int)cg_its);

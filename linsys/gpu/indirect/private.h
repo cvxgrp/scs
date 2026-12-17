@@ -15,8 +15,6 @@ extern "C" {
 
 struct SCS_LIN_SYS_WORK {
   scs_int n, m; /* linear system dimensions */
-  /* reporting */
-  scs_int tot_cg_its;
   scs_float *M; /* preconditioner on cpu */
   /* eigCG deflation, shared with the CPU indirect solver
    * (linsys/eigcg.h): the harvested eigenvectors W and AW and the
