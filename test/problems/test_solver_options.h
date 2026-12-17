@@ -518,6 +518,58 @@ static const char *test_time_limit_secs(void) {
 }
 
 /*
+ * The default max_iters, and time_limit_secs as the bound on a solve that does
+ * not converge (MAX_ITERS in include/glbopts.h; the docs' settings table and
+ * "SCS is very slow" in the help page). scs_set_default_settings must give
+ * max_iters 1e6, the default the docs state. With every tolerance 0 a solve
+ * cannot converge (SCS's tests are strict inequalities) and would run all
+ * 1e6 iterations; with time_limit_secs at TDM_TIME_LIMIT it must stop at the
+ * limit, long before them. An iteration of this one-variable LP took 0.07 to
+ * 0.3 us on an Apple M4 (macOS clang, double and single precision, with and
+ * without LAPACK, ASan and UBSan builds included; QDLDL, CG, the dense solver
+ * and Accelerate), so the solve stopped after 17,000 to 72,000 iterations;
+ * 1e6 iterations within the limit would need under 5 ns each. The test takes
+ * about TDM_TIME_LIMIT, under valgrind too. Builds with NO_TIMER (no clock)
+ * check only the default.
+ */
+#define TDM_TIME_LIMIT (0.005)
+static const char *test_default_max_iters(void) {
+  ScsCone *k;
+  ScsData *d;
+  ScsSettings *stgs;
+  ScsSolution *sol;
+  ScsInfo info = {0};
+  const char *fail = SCS_NULL;
+
+  _OPTS_SETUP(-2.0, 1.0);
+  if (stgs->max_iters != 1000000) {
+    fail = "test_default_max_iters: the default max_iters is not 1e6, the "
+           "default the docs state";
+  }
+#ifndef NO_TIMER
+  if (!fail) {
+    stgs->eps_abs = 0.;
+    stgs->eps_rel = 0.;
+    stgs->eps_infeas = 0.;
+    stgs->verbose = 0;
+    stgs->time_limit_secs = TDM_TIME_LIMIT;
+    scs(d, k, stgs, sol, &info);
+    scs_printf("test_default_max_iters: stopped at iteration %li, status "
+               "%s\n",
+               (long)info.iter, info.status);
+    if (strstr(info.status, "reached time_limit_secs") == SCS_NULL) {
+      fail = "test_default_max_iters: a solve that cannot converge did not "
+             "stop at time_limit_secs";
+    } else if (info.iter >= stgs->max_iters) {
+      fail = "test_default_max_iters: the solve ran to max_iters";
+    }
+  }
+#endif
+  _OPTS_CLEANUP();
+  return fail;
+}
+
+/*
  * Test explicit warm start: manually set sol->x, sol->y, sol->s to values
  * far from the optimum, then solve with warm_start=1.  The solver should
  * still converge to the correct answer.

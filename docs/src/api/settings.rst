@@ -42,9 +42,9 @@ They are set in the :ref:`ScsSettings <ScsSettings>` struct.
      - 1e-6 (1e-2 in single precision builds)
    * - :code:`max_iters`
      - :code:`scs_int`
-     - Maximum number of iterations to run. When it is reached SCS returns its best guess with an inaccurate status, or :code:`SCS_INDETERMINATE` when the last iterate gives none, see :ref:`exit flags <exit_flags_limit>`.
+     - Maximum number of iterations to run. When it is reached SCS returns its best guess with an inaccurate status, or :code:`SCS_INDETERMINATE` when the last iterate gives none, see :ref:`exit flags <exit_flags_limit>`. A solve that does not converge runs all of them, which at the default can take a long time; to bound it, set :code:`time_limit_secs` or a smaller :code:`max_iters`, see :ref:`help_slow`. The default was 1e5 before SCS 3.4.0.
      - :math:`\mathbf{N}`
-     - 1e5
+     - 1e6
    * - :code:`eps_abs`
      - :code:`scs_float`
      - Absolute feasibility tolerance, see :ref:`termination`. :code:`0` gives a purely relative test.
