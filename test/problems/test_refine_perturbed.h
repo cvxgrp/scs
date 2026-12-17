@@ -67,10 +67,10 @@
 /* RP_DELTA_CONTRACT, RP_DELTA_DIVERGE: the relative changes of R (see
  * above). RP_CONTRACT_ITERS: the iteration limit of the runs that converge,
  * which take 100 to 175: about ten times that, so that a refinement that
- * does not contract fails in a fraction of a second rather than after
- * 100,000 iterations (the suite also runs under valgrind). RP_DIVERGE_ITERS:
- * the iterations of the run that cannot converge, enough for 29 or more
- * safeguards. */
+ * does not contract fails in a fraction of a second rather than at the
+ * default max_iters, 1,000,000 iterations (the suite also runs under
+ * valgrind). RP_DIVERGE_ITERS: the iterations of the run that cannot
+ * converge, enough for 29 or more safeguards. */
 #define RP_DELTA_CONTRACT (1e-3)
 #define RP_DELTA_DIVERGE (-0.55)
 #define RP_CONTRACT_ITERS (2000)

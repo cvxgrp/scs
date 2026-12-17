@@ -26,8 +26,8 @@ This means SCS ran out of iterations (or hit the time limit) before reaching
 the desired accuracy. The returned solution may still be usable, but the
 residuals exceed the requested tolerances. Try:
 
-* **Increase** :code:`max_iters` (default 100,000). Some problems simply need
-  more iterations to converge.
+* **Increase** :code:`max_iters` (default 1,000,000). Some problems simply
+  need more iterations to converge.
 * **Loosen tolerances**: increase :code:`eps_abs` and :code:`eps_rel` if you
   don't need high accuracy.
 * **Enable normalization**: set :code:`normalize=1` (the default). This
@@ -67,9 +67,21 @@ If you believe your problem is feasible and bounded but SCS disagrees:
 * **Dump the problem data**: set :code:`write_data_filename` to save the exact
   data SCS sees, then inspect it.
 
+.. _help_slow:
+
 SCS is very slow
 ^^^^^^^^^^^^^^^^
 
+* **Bound the time of a solve that does not converge**: SCS stops when it
+  converges, or at :code:`max_iters` (default 1,000,000) or
+  :code:`time_limit_secs` (no limit by default) with its best guess and an
+  inaccurate status (see :ref:`exit flags <exit_flags_limit>`). On a problem
+  it cannot solve to the requested tolerance it runs all 1,000,000
+  iterations: ten times as many as before SCS 3.4.0, whose default was
+  100,000, and so up to ten times as long. Set :code:`time_limit_secs` to the
+  most time you want to give a solve, or set :code:`max_iters` lower
+  (:code:`max_iters=100000` gives the old default). Solves that stop within
+  100,000 iterations are not affected.
 * **Try the indirect solver** for large, sparse problems. The direct solver
   factorizes the KKT matrix, which can be expensive for large problems. The
   indirect (conjugate gradient) solver avoids this factorization. See

@@ -253,15 +253,17 @@ static const char *test_box_t_weight_no_box(void) {
  * the bound; at 30, over it only with CG without LAPACK in double (5.1e-5);
  * at 100, at most 1.7e-5 (macOS clang, QDLDL and CG, double with and without
  * LAPACK, single without). It also fails if the factor is made far too
- * large, except with CG in double precision: at 1e12, from every start
- * above, QDLDL and Accelerate's sparse LDL do not solve this problem within
- * 1,000,000 iterations and CG in single precision not within the default
- * 100,000, while CG in double precision solves it in 425 to 725 iterations
- * (macOS clang: double with and without LAPACK, single without; gcc-16:
- * double). At this eps the objective stops up to 3.0e-3 from the optimum at
- * 300, above SOL_TOL in double precision, so the test does not compare it
- * with HS76_OPT; verify_solution_correct checks the residuals and the gap
- * against eps. */
+ * large, except with CG in double precision and from one start with CG in
+ * single precision: at 1e12, from every start above, QDLDL and Accelerate's
+ * sparse LDL do not solve this problem within 1,000,000 iterations, while CG
+ * in double precision solves it in 425 to 725 iterations (macOS clang:
+ * double with and without LAPACK, single without; gcc-16: double). CG in
+ * single precision (macOS clang, without LAPACK) solved it from the start one
+ * ulp below the default scale, in 597,900 iterations, and ran to the default
+ * max_iters, 1,000,000, from the other four. At this eps the objective stops
+ * up to 3.0e-3 from the optimum at 300, above SOL_TOL in double precision,
+ * so the test does not compare it with HS76_OPT; verify_solution_correct
+ * checks the residuals and the gap against eps. */
 static const char *test_box_t_weight_stop(void) {
   ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
   ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));

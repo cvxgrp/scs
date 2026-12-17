@@ -30,8 +30,6 @@ struct SCS_LIN_SYS_WORK {
    * eigenvectors and their window, with this solver's operations on
    * vectors of length n (linsys/eigcg.h) */
   ScsEigcg dfl;
-  /* reporting */
-  scs_int tot_cg_its;
   const scs_float *diag_r;
   /* the warm start, refinement and residual of scs_solve_lin_sys, with
    * SCS's products (linsys/scs_matrix.h) */
