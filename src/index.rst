@@ -89,51 +89,31 @@ Features
 Performance
 -----------
 
-SCS is built for large problems. At a target accuracy of :math:`10^{-4}`
-(SCS's default tolerance), SCS with the cuDSS GPU backend has the lowest
-geometric mean solve time of any solver we tested on the largest QPs and on
-the largest LPs of the standard test sets, and it verifies all 40 of the
-largest QPs. On Hans Mittelmann's set of large LPs it verifies 29 of the 37
-instances within the 30-minute limit, more than any other solver tested, in
-less than half the geometric mean time of the runner-up, SCS on the CPU. At
-the same target, SCS on the CPU verifies more of the largest LPs and of the
-Mittelmann LPs than any interior-point solver, in less geometric mean time; on
-every QP and LP set both backends verify more problems than the other
-first-order and GPU solvers (OSQP, ProxQP, OR-Tools PDLP and NVIDIA cuOpt), in
-less time; and on semidefinite programs SCS verifies the most problems of the
-solvers shown on the benchmarks page. The same solver also handles the
-second-order, exponential and power cones. When a problem has no solution, SCS
-returns a certificate of infeasibility or unboundedness. Every solution, from
-every solver, is checked against the same independent residual test, so
-solvers with different ideas of "tolerance" are compared fairly. The
-methodology, all test sets including SDPs and infeasible problems, and the raw
-data are on the :ref:`benchmarks page <benchmarks>`.
+SCS is built for large problems. At its default tolerance of :math:`10^{-4}`,
+SCS verifies 39 of the 40 largest QPs (Maros-Meszaros and QPLIB), 27 of Hans
+Mittelmann's 37 large LPs and, with the cuDSS GPU backend, 85 of the 89 largest
+LPs (Kennington and MIPLIB 2017 relaxations). Each count is the highest
+of the solvers on the :ref:`benchmarks page <benchmarks>`, and SCS with cuDSS
+also has the lowest geometric mean time on the largest LPs. Every solution,
+from every solver, is checked independently against the problem data; the page
+gives the test sets, methodology and raw data.
 
 .. figure:: files/bench/landing_grid.png
    :width: 100 %
    :align: center
-   :alt: Performance profiles and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set
+   :alt: Performance profiles, verified solves and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set
 
-   Largest quarter of the Maros-Meszaros and QPLIB QPs (top), largest quarter
-   of the Netlib, Kennington and MIPLIB-relaxation LPs (middle) and the
-   Mittelmann large-LP set (bottom), at a target accuracy of
-   :math:`10^{-4}`. SCS with cuDSS has the most verified solves and the lowest
-   geometric mean time in all three. Left: fraction of problems solved within a
-   factor :math:`\tau` of the fastest solver. Right: shifted geometric mean
-   solve time with failures charged three times the time limit, and the number
-   of verified solves.
+   Left: performance profiles. Middle: verified solves. Right: shifted
+   geometric mean solve time, each failure charged three times the time limit.
 
 .. figure:: files/bench/infeas_pair.png
    :width: 100 %
    :align: center
-   :alt: Performance profile and geometric mean time to a verified certificate on the 29 infeasible Netlib LPs
+   :alt: Performance profile, verified certificates and geometric mean time to a verified certificate on the 29 infeasible Netlib LPs
 
-   Infeasibility detection on the 29 infeasible Netlib LPs, for the solvers
-   that return certificates: a solve is a certificate of infeasibility or
-   unboundedness verified from the problem data. SCS with cuDSS and Clarabel
-   certify the most, 27 each. These are small problems (a median of 460
-   variables), so this tests detection rather than speed at scale; settings
-   are described on the :ref:`benchmarks page <bench_infeasible>`.
+   Infeasibility detection, panels as above. A solve here is an infeasibility
+   certificate verified against the problem data; see the
+   :ref:`benchmarks page <bench_infeasible>`.
 
 
 Development
