@@ -11,7 +11,7 @@ authors:
   given-names: "Stephen"
 title: "SCS: Splitting Conic Solver"
 version: 3.4.0
-date-released: '2026-11-26'
+date-released: '2026-12-17'
 url: "https://github.com/cvxgrp/scs"
 
 # Original SCS paper:
