@@ -726,7 +726,6 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
   p->P = P;
   p->m = A->m;
   p->n = A->n;
-  p->tot_cg_its = 0;
   p->buffer_size = 0;
   p->buffer = SCS_NULL;
 
@@ -926,7 +925,6 @@ static scs_int plain_solve(ScsLinSysWork *p, scs_float *b, const scs_float *s,
   /* copy bg = [x; y] back to b */
   cudaMemcpy(b, bg, (Ag->n + Ag->m) * sizeof(scs_float),
              cudaMemcpyDeviceToHost);
-  p->tot_cg_its += cg_its;
 #if VERBOSITY > 1
   scs_printf("tol %.3e\n", tol);
   scs_printf("cg_its %i\n", (int)cg_its);
