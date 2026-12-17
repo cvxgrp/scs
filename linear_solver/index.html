@@ -225,10 +225,11 @@ is a floor under SCS’s residuals that no number of iterations removes. At
 SCS’s tolerance where the rows are dense: with a tolerance of
 <span class="math notranslate nohighlight">\(4 \epsilon\)</span>, single-precision conjugate gradients left <span class="math notranslate nohighlight">\(g\)</span> at
 3.4 epsilons of its terms on random SOCPs with 100 variables and dense rows,
-and 72 of 100 ran to <code class="code docutils literal notranslate"><span class="pre">max_iters</span></code> or the time limit; refined to the
-halving stop, none did, and single precision with conjugate gradients was
-about three times faster over 500 random SOCPs. In double precision the
-floor is about <span class="math notranslate nohighlight">\(10^{-6}\)</span> of SCS’s tolerance at <span class="math notranslate nohighlight">\(10^{-9}\)</span>.</p>
+and 72 of 100 ran to their iteration limit, 20,000, or to the time limit;
+refined to the halving stop, none did, and single precision with conjugate
+gradients was about three times faster over 500 random SOCPs. In double
+precision the floor is about <span class="math notranslate nohighlight">\(10^{-6}\)</span> of SCS’s tolerance at
+<span class="math notranslate nohighlight">\(10^{-9}\)</span>.</p>
 <p>The size is computed row by row, from the entries each row actually
 multiplies, rather than as
 <span class="math notranslate nohighlight">\(\|(c, -b)\|_\infty + \|K\|_\infty \|g_0\|_\infty\)</span> (the normwise

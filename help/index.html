@@ -114,8 +114,8 @@ resources on installing and linking these libraries first. You can try <a class=
 the desired accuracy. The returned solution may still be usable, but the
 residuals exceed the requested tolerances. Try:</p>
 <ul class="simple">
-<li><p><strong>Increase</strong> <code class="code docutils literal notranslate"><span class="pre">max_iters</span></code> (default 100,000). Some problems simply need
-more iterations to converge.</p></li>
+<li><p><strong>Increase</strong> <code class="code docutils literal notranslate"><span class="pre">max_iters</span></code> (default 1,000,000). Some problems simply
+need more iterations to converge.</p></li>
 <li><p><strong>Loosen tolerances</strong>: increase <code class="code docutils literal notranslate"><span class="pre">eps_abs</span></code> and <code class="code docutils literal notranslate"><span class="pre">eps_rel</span></code> if you
 don’t need high accuracy.</p></li>
 <li><p><strong>Enable normalization</strong>: set <code class="code docutils literal notranslate"><span class="pre">normalize=1</span></code> (the default). This
@@ -154,8 +154,18 @@ data SCS sees, then inspect it.</p></li>
 </ul>
 </section>
 <section id="scs-is-very-slow">
-<h3>SCS is very slow<a class="headerlink" href="#scs-is-very-slow" title="Link to this heading"></a></h3>
+<span id="help-slow"></span><h3>SCS is very slow<a class="headerlink" href="#scs-is-very-slow" title="Link to this heading"></a></h3>
 <ul class="simple">
+<li><p><strong>Bound the time of a solve that does not converge</strong>: SCS stops when it
+converges, or at <code class="code docutils literal notranslate"><span class="pre">max_iters</span></code> (default 1,000,000) or
+<code class="code docutils literal notranslate"><span class="pre">time_limit_secs</span></code> (no limit by default) with its best guess and an
+inaccurate status (see <a class="reference internal" href="../api/exit_flags.html#exit-flags-limit"><span class="std std-ref">exit flags</span></a>). On a problem
+it cannot solve to the requested tolerance it runs all 1,000,000
+iterations: ten times as many as before SCS 3.4.0, whose default was
+100,000, and so up to ten times as long. Set <code class="code docutils literal notranslate"><span class="pre">time_limit_secs</span></code> to the
+most time you want to give a solve, or set <code class="code docutils literal notranslate"><span class="pre">max_iters</span></code> lower
+(<code class="code docutils literal notranslate"><span class="pre">max_iters=100000</span></code> gives the old default). Solves that stop within
+100,000 iterations are not affected.</p></li>
 <li><p><strong>Try the indirect solver</strong> for large, sparse problems. The direct solver
 factorizes the KKT matrix, which can be expensive for large problems. The
 indirect (conjugate gradient) solver avoids this factorization. See

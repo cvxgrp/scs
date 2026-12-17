@@ -155,9 +155,9 @@ They are set in the <a class="reference internal" href="c.html#scssettings"><spa
 </tr>
 <tr class="row-odd"><td><p><code class="code docutils literal notranslate"><span class="pre">max_iters</span></code></p></td>
 <td><p><code class="code docutils literal notranslate"><span class="pre">scs_int</span></code></p></td>
-<td><p>Maximum number of iterations to run. When it is reached SCS returns its best guess with an inaccurate status, or <code class="code docutils literal notranslate"><span class="pre">SCS_INDETERMINATE</span></code> when the last iterate gives none, see <a class="reference internal" href="exit_flags.html#exit-flags-limit"><span class="std std-ref">exit flags</span></a>.</p></td>
+<td><p>Maximum number of iterations to run. When it is reached SCS returns its best guess with an inaccurate status, or <code class="code docutils literal notranslate"><span class="pre">SCS_INDETERMINATE</span></code> when the last iterate gives none, see <a class="reference internal" href="exit_flags.html#exit-flags-limit"><span class="std std-ref">exit flags</span></a>. A solve that does not converge runs all of them, which at the default can take a long time; to bound it, set <code class="code docutils literal notranslate"><span class="pre">time_limit_secs</span></code> or a smaller <code class="code docutils literal notranslate"><span class="pre">max_iters</span></code>, see <a class="reference internal" href="../help/index.html#help-slow"><span class="std std-ref">SCS is very slow</span></a>. The default was 1e5 before SCS 3.4.0.</p></td>
 <td><p><span class="math notranslate nohighlight">\(\mathbf{N}\)</span></p></td>
-<td><p>1e5</p></td>
+<td><p>1e6</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="code docutils literal notranslate"><span class="pre">eps_abs</span></code></p></td>
 <td><p><code class="code docutils literal notranslate"><span class="pre">scs_float</span></code></p></td>
