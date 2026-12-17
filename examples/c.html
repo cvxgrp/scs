@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>C/C++ &mdash; SCS 3.3.2 documentation</title>
+  <title>C/C++ &mdash; SCS 3.4.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/scs_theme.css?v=540044a0" />
@@ -15,7 +15,7 @@
     <link rel="shortcut icon" href="../_static/favicon.ico"/>
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=ad389f6d"></script>
+      <script src="../_static/documentation_options.js?v=b0e360d0"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
@@ -224,7 +224,7 @@ the <code class="code docutils literal notranslate"><span class="pre">gcc</span>
 </div>
 <p>Then running the binary yields output:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>-------------------------------------------------------------------
-	       SCS v3.3.2 - Splitting Conic Solver
+	       SCS v3.4.0 - Splitting Conic Solver
 	(c) Brendan O'Donoghue, Stanford University, 2012
 -------------------------------------------------------------------
 problem:  variables n: 2, constraints m: 3
@@ -239,12 +239,12 @@ lin-sys:  sparse-direct-amd-qdldl
 -------------------------------------------------------------------
   iter | pri res | dua res |   gap   |   obj   |  scale  | time (s)
 -------------------------------------------------------------------
-      0| 1.48e+00  1.00e+00  4.72e+00  1.17e+00  1.00e-01  6.97e-05 
-     50| 3.33e-10  7.78e-10  2.37e-10  1.24e+00  1.00e-01  1.31e-04 
+      0| 1.48e+00  1.00e+00  4.72e+00  1.17e+00  1.00e-01  9.43e-05 
+     50| 3.33e-10  7.78e-10  2.37e-10  1.24e+00  1.00e-01  2.05e-04 
 -------------------------------------------------------------------
 status:  solved
-timings: total: 1.32e-04s = setup: 6.24e-05s + solve: 6.96e-05s
-	 lin-sys: 4.59e-06s, cones: 2.48e-06s, accel: 4.01e-05s
+timings: total: 2.06e-04s = setup: 8.58e-05s + solve: 1.20e-04s
+	 lin-sys: 8.59e-06s, cones: 4.01e-06s, accel: 7.55e-05s
 -------------------------------------------------------------------
 objective = 1.235000
 -------------------------------------------------------------------
