@@ -297,15 +297,30 @@ another scale is a warm start in another metric.
 Root-plus function
 ------------------
 
-Finally, the :code:`root_plus` function is modified to be the solution
-of the following quadratic equation:
+The linear projection :math:`\tilde u^{k+1} = (R + \mathcal{Q})^{-1} R w^k`
+reduces to solves with a fixed matrix and one scalar quadratic. Write
+:math:`w^k = (\mu^k, \eta^k)` with :math:`\mu^k \in \mathbf{R}^{n+m}` and
+:math:`\eta^k \in \mathbf{R}`, let :math:`R_{-1}` be the first :math:`n+m`
+rows and columns of :math:`R`, and let
 
 .. math::
-  \tau^2 (d + r^\top R_{-1} r) + \tau (r^\top R_{-1} \mu^k - 2 r^\top R_{-1} p^k - d \eta^k) + p^k R_{-1} (p^k - \mu^k) = 0,
+  M = \begin{bmatrix} P & A^\top \\ -A & 0 \end{bmatrix}, \qquad
+  p^k = (R_{-1} + M)^{-1} R_{-1} \mu^k, \qquad
+  g = (R_{-1} + M)^{-1} \begin{bmatrix} c \\ b \end{bmatrix}.
 
-where :math:`R_{-1}` corresponds to the first :math:`n+m` entries of :math:`R`.
+Then :math:`\tilde u^{k+1} = (p^k - \tau g, \tau)`, where :math:`\tau` is the
+larger root of
+
+.. math::
+  \tau^2 (d + g^\top R_{-1} g) + \tau (g^\top R_{-1} \mu^k - 2 g^\top R_{-1} p^k - d \eta^k) + (p^k)^\top R_{-1} (p^k - \mu^k) = 0,
+
+computed by the :code:`root_plus` function. This root is never negative, since
+the last term is :math:`-(p^k)^\top M p^k \leq 0`. The vector :math:`g` does
+not depend on the iterate, so each iteration solves only for :math:`p^k` (see
+:ref:`g_refinement`).
+
 Other than when computing :math:`\kappa` (which does not affect the algorithm)
-this is the *only* place where :math:`d` appears, so we have a lot of
+the quadratic is the *only* place where :math:`d` appears, so we have a lot of
 flexibility in how to choose it and it can even change from iteration to
 iteration. It is an open question on how best to select this parameter.
 

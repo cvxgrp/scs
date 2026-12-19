@@ -15,19 +15,38 @@ Algorithm
 
 
 SCS applies Douglas-Rachford splitting to a homogeneous embedding
-of the quadratic cone program. The high level algorithm is as follows,
-from an initial :math:`w^0` for :math:`k=0,1,\ldots` do
+of the quadratic cone program. The embedding collects the primal and dual
+variables and a scalar :math:`\tau \geq 0` into
+:math:`u = (x, y, \tau) \in \mathbf{R}^{n+m+1}`. It is the problem of finding
+:math:`u` with :math:`0 \in \mathcal{Q}(u) + N_{\mathcal{C}_+}(u)`, where
+:math:`N_{\mathcal{C}_+}` is the normal cone of :math:`\mathcal{C}_+` and
+
+.. math::
+  \mathcal{C}_+ = \mathbf{R}^n \times \mathcal{K}^* \times \mathbf{R}_+, \qquad
+  \mathcal{Q}(u) = \begin{bmatrix}
+    Px + A^\top y + c \tau \\
+    -Ax + b \tau \\
+    -x^\top P x / \tau - c^\top x - b^\top y
+  \end{bmatrix}
+
+for :math:`\tau > 0` (the `paper <https://arxiv.org/abs/2004.02177>`__ gives
+:math:`\mathcal{Q}` at :math:`\tau = 0`). If a solution has
+:math:`\tau > 0` then :math:`(x, y, s) / \tau` with :math:`s = b\tau - Ax`
+satisfies the :ref:`optimality conditions <optimality>`. If instead
+:math:`\tau = 0` and :math:`c^\top x + b^\top y < 0` then :math:`x` or
+:math:`y` is a :ref:`certificate of infeasibility <infeasibility>`.
+
+The high level algorithm is as follows, from an initial :math:`w^0` for
+:math:`k=0,1,\ldots` do
 
 .. math::
   \tilde u^{k+1} &= (I + \mathcal{Q})^{-1} w^k\\
   u^{k+1} &= \Pi_{\mathcal{C}_+}(2\tilde u^{k+1} - w^k)\\
   w^{k+1} &= w^k + u^{k+1} - \tilde u^{k+1}
 
-which yields :math:`w^k \rightarrow u^\star + \mathcal{Q}(u^\star)` where
-:math:`0 \in \mathcal{Q}(u^\star) + N_{\mathcal{C}_+}(u^\star)`, and :math:`u^k
-\rightarrow u^\star` from which we can recover the :ref:`optimal solution
-<optimality>` or a :ref:`certificate of infeasibility <infeasibility>` (such a
-:math:`u^\star` is guaranteed to exist). Note that this is slightly different to
+which yields :math:`w^k \rightarrow u^\star + \mathcal{Q}(u^\star)` and
+:math:`u^k \rightarrow u^\star`, where :math:`u^\star` is a solution of the
+embedding (one is guaranteed to exist). Note that this is slightly different to
 the formulation in the original `paper
 <https://web.stanford.edu/~boyd/papers/scs.html>`_, and corresponds to the
 latest algorithm described `here <https://arxiv.org/abs/2004.02177>`_.  The
