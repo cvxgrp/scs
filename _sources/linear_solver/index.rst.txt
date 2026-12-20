@@ -243,7 +243,7 @@ takes 6 to 8 microseconds). The conjugate gradient solvers factorize nothing,
 so for them only the solve for :math:`g` can fail, apart from the GPU solver's
 copies of :math:`R` and its preconditioner to the GPU, whose failure fails its
 update too. Any nonzero status a linear solver returns from
-:code:`scs_update_lin_sys_diag_r` is a failure (up to SCS 3.3.2 only a
+:code:`scs_update_lin_sys_diag_r` is a failure (before SCS 3.4.0 only a
 negative one was: the positive codes of the dense solver and cuDSS were
 ignored, and the solve went on after an update that had failed, with the dense
 solver on a matrix it had not factorized).

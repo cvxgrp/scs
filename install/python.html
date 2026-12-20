@@ -335,8 +335,7 @@ sequential layer, so Pardiso’s reordering, factorization and per-iteration
 solves, and MKL’s LAPACK in the PSD projection, use one core. A source
 build on x86-64 Linux with GCC can link the same static MKL on its OpenMP layer
 instead, with the scs-python Meson option
-<code class="code docutils literal notranslate"><span class="pre">mkl_static_threading=gnu_thread</span></code> (scs-python master, and releases after
-3.3.2).
+<code class="code docutils literal notranslate"><span class="pre">mkl_static_threading=gnu_thread</span></code> (new in scs-python 3.4.0).
 It needs Intel’s static MKL archives, for example from the <code class="code docutils literal notranslate"><span class="pre">mkl-static</span></code>
 PyPI package, unpacked so that <code class="code docutils literal notranslate"><span class="pre">&lt;prefix&gt;/lib/libmkl_core.a</span></code> exists:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>

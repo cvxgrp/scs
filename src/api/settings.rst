@@ -126,9 +126,8 @@ Changing settings after setup
 -----------------------------
 
 .. note::
-   :code:`scs_update_settings` is new after SCS 3.3.2: SCS 3.3.2 and earlier
-   do not have it, and the Python :code:`update(**settings)` below needs an
-   scs-python release built on an SCS that does.
+   :code:`scs_update_settings` and the Python :code:`update(**settings)` below
+   are new in SCS 3.4.0.
 
 Some settings are read only while SCS iterates, so they can be changed on an
 existing workspace between solves, without repeating the setup (the data
