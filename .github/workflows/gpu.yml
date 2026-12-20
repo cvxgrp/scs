@@ -44,7 +44,9 @@ jobs:
           # libcudss links against nvrtc.
           sub-packages: '["nvcc", "nvrtc"]'
           non-cuda-sub-packages: '["libcublas-dev", "libcusparse-dev", "libnvjitlink-dev"]'
-      - run: sudo apt-get install libopenblas-dev liblapack-dev
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libopenblas-dev liblapack-dev
       - run: CFLAGS=-Werror=implicit-function-declaration make gpu
       - run: make test_gpu
       # - run: out/run_tests_gpu_indirect    # gpus not available yet
@@ -61,7 +63,9 @@ jobs:
           # ctest needs a device; only the build is checked here
       - name: Install cudss
         if: matrix.cudss
-        run: sudo apt-get -y install cudss
+        uses: ./.github/actions/apt-install
+        with:
+          packages: cudss
       - name: Make cudss target
         if: matrix.cudss
         run: |
@@ -153,7 +157,9 @@ jobs:
         with:
           gpu: nvidia/t4
           library-path: false
-      - run: sudo apt-get install libopenblas-dev liblapack-dev
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libopenblas-dev liblapack-dev
       - run: CFLAGS=-Werror=implicit-function-declaration make gpu CUDA_PATH=/usr
       - run: make test_gpu CUDA_PATH=/usr
       - name: Run the GPU tests on the simulated GPU
@@ -193,7 +199,9 @@ jobs:
           library-path: false
       # apt's cudss installs the CUDA 12 and 13 builds; the default libcudss.so
       # is the CUDA 13 one, so the job uses CUDA 13 too.
-      - run: sudo apt-get install -y libopenblas-dev liblapack-dev cudss
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libopenblas-dev liblapack-dev cudss
       - name: Make cudss target
         run: |
           export CUDSS_PATH=/usr/lib/cudss
@@ -237,7 +245,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y libopenblas-dev liblapack-dev
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libopenblas-dev liblapack-dev
 
       - name: Assemble CUDA ${{ matrix.cuda }} from redistributables
         run: |

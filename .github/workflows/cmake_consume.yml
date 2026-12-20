@@ -33,7 +33,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install LAPACK development files (build machine)
-        run: sudo apt-get update && sudo apt-get install -y liblapack-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: liblapack-dev
 
       - name: Configure, build, install scs
         run: |
@@ -109,7 +111,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install ILP64 and LP64 LAPACK
-        run: sudo apt-get update && sudo apt-get install -y liblapack-dev liblapack64-dev libblas64-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: liblapack-dev liblapack64-dev libblas64-dev
 
       - name: Build and install static BLAS64 scs
         run: |
@@ -145,7 +149,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install LAPACK development files
-        run: sudo apt-get update && sudo apt-get install -y liblapack-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: liblapack-dev
       - name: Build with -Werror
         run: |
           cmake -S . -B build-prof -DCMAKE_BUILD_TYPE=Release \

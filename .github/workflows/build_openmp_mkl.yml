@@ -14,16 +14,25 @@ jobs:
     timeout-minutes: 15
 
     steps:
+    - name: checkout project code
+      uses: actions/checkout@v7
+
     - name: Intel Apt repository
       run: |
         # apt-key was removed in Ubuntu 26.04; use a signed-by keyring instead.
-        wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS-2023.PUB \
-          | gpg --dearmor | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
+        # The key comes from Intel's server: retry, and save each stage to a
+        # file so a failed download fails the step rather than leaving an
+        # empty keyring.
+        curl -sSfL --retry 5 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/intel.pub" \
+          https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS-2023.PUB
+        gpg --dearmor < "$RUNNER_TEMP/intel.pub" > "$RUNNER_TEMP/oneapi.gpg"
+        sudo install -m 644 "$RUNNER_TEMP/oneapi.gpg" /usr/share/keyrings/oneapi-archive-keyring.gpg
         echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] https://apt.repos.intel.com/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneAPI.list
-        sudo apt-get update
 
     - name: Install Intel oneAPI MKL
-      run: sudo apt-get install -y intel-oneapi-mkl-devel
+      uses: ./.github/actions/apt-install
+      with:
+        packages: intel-oneapi-mkl-devel
 
     - name: Setup Intel oneAPI environment
       run: |
@@ -33,9 +42,6 @@ jobs:
         # Both the linker (-L) and runtime loader (LD_LIBRARY_PATH) need it.
         echo "OMPROOT=$ONEAPI/compiler/latest" >> $GITHUB_ENV
         echo "LD_LIBRARY_PATH=$ONEAPI/mkl/latest/lib/intel64:$ONEAPI/compiler/latest/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
-
-    - name: checkout project code
-      uses: actions/checkout@v7
 
     - name: Build SCS MKL with OpenMP and test
       # The makefile links libiomp5 ahead of libgomp, so SCS and MKL share the

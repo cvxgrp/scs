@@ -42,10 +42,14 @@ jobs:
           non-cuda-sub-packages: '["libcublas-dev", "libcusparse-dev", "libnvjitlink-dev"]'
 
       - name: Install deps
-        run: sudo apt-get install libopenblas-dev liblapack-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libopenblas-dev liblapack-dev
       - name: Install cudss
         if: matrix.cudss
-        run: sudo apt-get -y install cudss
+        uses: ./.github/actions/apt-install
+        with:
+          packages: cudss
 
       - name: Build SCS cudss
         if: matrix.cudss

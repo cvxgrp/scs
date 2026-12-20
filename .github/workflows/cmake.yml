@@ -13,8 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: libopenblas-dev liblapack-dev
       - run: |
-          sudo apt-get install libopenblas-dev liblapack-dev
           mkdir out
           export INSTALL_DIR=$PWD/out
           export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$INSTALL_DIR/lib
