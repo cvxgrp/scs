@@ -191,10 +191,10 @@ precision and at most five steps in all, with every solver (see below).</p>
 <span class="math notranslate nohighlight">\(R\)</span>, and so <span class="math notranslate nohighlight">\(K\)</span>, changes (see <a class="reference internal" href="../algorithm/scale.html#updating-scale"><span class="std std-ref">Dynamic scale updating</span></a>), SCS solves
 <span class="math notranslate nohighlight">\(K g = (c, -b)\)</span>. Every iteration until the next change uses that
 <span class="math notranslate nohighlight">\(g\)</span>: it enters the quadratic that gives <span class="math notranslate nohighlight">\(\tau\)</span> (the root-plus
-function in <a class="reference internal" href="../algorithm/scale.html#scaling"><span class="std std-ref">Non-identity DR Scaling</span></a>, where it is written <span class="math notranslate nohighlight">\(r\)</span>), and <span class="math notranslate nohighlight">\(\tau g\)</span>
-is subtracted from that iteration’s solve. An error in an iteration’s own
-solve affects one iteration; an error in <span class="math notranslate nohighlight">\(g\)</span> is repeated in every
-iteration rather than averaged out, and can limit the accuracy SCS reaches. So
+function in <a class="reference internal" href="../algorithm/scale.html#scaling"><span class="std std-ref">Non-identity DR Scaling</span></a>), and <span class="math notranslate nohighlight">\(\tau g\)</span> is subtracted from that
+iteration’s solve. An error in an iteration’s own solve affects one iteration;
+an error in <span class="math notranslate nohighlight">\(g\)</span> is repeated in every iteration rather than averaged out,
+and can limit the accuracy SCS reaches. So
 <span class="math notranslate nohighlight">\(g\)</span> is solved to about machine precision every time it is computed,
 rather than as accurately as SCS’s current residuals need, as each
 iteration’s solve is.</p>

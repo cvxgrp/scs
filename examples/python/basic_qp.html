@@ -156,31 +156,31 @@ positive cone.</p>
 </div>
 <p>After following the python <a class="reference internal" href="../../install/python.html#python-install"><span class="std std-ref">install instructions</span></a>, we can
 run the code yielding output:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>------------------------------------------------------------------
-	       SCS v3.3.2 - Splitting Conic Solver
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>-------------------------------------------------------------------
+	       SCS v3.4.0 - Splitting Conic Solver
 	(c) Brendan O'Donoghue, Stanford University, 2012
-------------------------------------------------------------------
+-------------------------------------------------------------------
 problem:  variables n: 2, constraints m: 3
 cones: 	  z: primal zero / dual free vars: 1
 	  l: linear vars: 2
 settings: eps_abs: 1.0e-09, eps_rel: 1.0e-09, eps_infeas: 1.0e-07
 	  alpha: 1.50, scale: 1.00e-01, adaptive_scale: 1
-	  max_iters: 100000, normalize: 1, rho_x: 1.00e-06
+	  max_iters: 1000000, normalize: 1, rho_x: 1.00e-06
 	  acceleration_lookback: 10, acceleration_interval: 5
 lin-sys:  sparse-direct-mkl-pardiso
 	  nnz(A): 4, nnz(P): 3
-------------------------------------------------------------------
- iter | pri res | dua res |   gap   |   obj   |  scale  | time (s)
-------------------------------------------------------------------
-     0| 1.48e+00  1.00e+00  4.72e+00  1.17e+00  1.00e-01  3.09e-04 
-    50| 3.33e-10  7.78e-10  2.37e-10  1.24e+00  1.00e-01  3.93e-04 
-------------------------------------------------------------------
+-------------------------------------------------------------------
+  iter | pri res | dua res |   gap   |   obj   |  scale  | time (s)
+-------------------------------------------------------------------
+      0| 1.48e+00  1.00e+00  4.72e+00  1.17e+00  1.00e-01  3.96e-04 
+     50| 3.33e-10  7.78e-10  2.37e-10  1.24e+00  1.00e-01  4.75e-04 
+-------------------------------------------------------------------
 status:  solved
-timings: total: 3.94e-04s = setup: 2.54e-04s + solve: 1.40e-04s
-	 lin-sys: 3.36e-05s, cones: 3.96e-06s, accel: 3.27e-05s
-------------------------------------------------------------------
+timings: total: 4.77e-04s = setup: 3.42e-04s + solve: 1.35e-04s
+	 lin-sys: 2.19e-05s, cones: 3.22e-06s, accel: 4.55e-05s
+-------------------------------------------------------------------
 objective = 1.235000
-------------------------------------------------------------------
+-------------------------------------------------------------------
 SCS took 50 iters
 Optimal solution vector x*:
 [ 0.3 -0.7]

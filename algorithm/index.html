@@ -105,16 +105,33 @@
 <div class="toctree-wrapper compound">
 </div>
 <p>SCS applies Douglas-Rachford splitting to a homogeneous embedding
-of the quadratic cone program. The high level algorithm is as follows,
-from an initial <span class="math notranslate nohighlight">\(w^0\)</span> for <span class="math notranslate nohighlight">\(k=0,1,\ldots\)</span> do</p>
+of the quadratic cone program. The embedding collects the primal and dual
+variables and a scalar <span class="math notranslate nohighlight">\(\tau \geq 0\)</span> into
+<span class="math notranslate nohighlight">\(u = (x, y, \tau) \in \mathbf{R}^{n+m+1}\)</span>. It is the problem of finding
+<span class="math notranslate nohighlight">\(u\)</span> with <span class="math notranslate nohighlight">\(0 \in \mathcal{Q}(u) + N_{\mathcal{C}_+}(u)\)</span>, where
+<span class="math notranslate nohighlight">\(N_{\mathcal{C}_+}\)</span> is the normal cone of <span class="math notranslate nohighlight">\(\mathcal{C}_+\)</span> and</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\mathcal{C}_+ = \mathbf{R}^n \times \mathcal{K}^* \times \mathbf{R}_+, \qquad
+\mathcal{Q}(u) = \begin{bmatrix}
+  Px + A^\top y + c \tau \\
+  -Ax + b \tau \\
+  -x^\top P x / \tau - c^\top x - b^\top y
+\end{bmatrix}\end{split}\]</div>
+<p>for <span class="math notranslate nohighlight">\(\tau &gt; 0\)</span> (the <a class="reference external" href="https://arxiv.org/abs/2004.02177">paper</a> gives
+<span class="math notranslate nohighlight">\(\mathcal{Q}\)</span> at <span class="math notranslate nohighlight">\(\tau = 0\)</span>). If a solution has
+<span class="math notranslate nohighlight">\(\tau &gt; 0\)</span> then <span class="math notranslate nohighlight">\((x, y, s) / \tau\)</span> with <span class="math notranslate nohighlight">\(s = b\tau - Ax\)</span>
+satisfies the <a class="reference internal" href="#optimality"><span class="std std-ref">optimality conditions</span></a>. If instead
+<span class="math notranslate nohighlight">\(\tau = 0\)</span> and <span class="math notranslate nohighlight">\(c^\top x + b^\top y &lt; 0\)</span> then <span class="math notranslate nohighlight">\(x\)</span> or
+<span class="math notranslate nohighlight">\(y\)</span> is a <a class="reference internal" href="#infeasibility"><span class="std std-ref">certificate of infeasibility</span></a>.</p>
+<p>The high level algorithm is as follows, from an initial <span class="math notranslate nohighlight">\(w^0\)</span> for
+<span class="math notranslate nohighlight">\(k=0,1,\ldots\)</span> do</p>
 <div class="math notranslate nohighlight">
 \[\begin{split}\tilde u^{k+1} &amp;= (I + \mathcal{Q})^{-1} w^k\\
 u^{k+1} &amp;= \Pi_{\mathcal{C}_+}(2\tilde u^{k+1} - w^k)\\
 w^{k+1} &amp;= w^k + u^{k+1} - \tilde u^{k+1}\end{split}\]</div>
-<p>which yields <span class="math notranslate nohighlight">\(w^k \rightarrow u^\star + \mathcal{Q}(u^\star)\)</span> where
-<span class="math notranslate nohighlight">\(0 \in \mathcal{Q}(u^\star) + N_{\mathcal{C}_+}(u^\star)\)</span>, and <span class="math notranslate nohighlight">\(u^k
-\rightarrow u^\star\)</span> from which we can recover the <a class="reference internal" href="#optimality"><span class="std std-ref">optimal solution</span></a> or a <a class="reference internal" href="#infeasibility"><span class="std std-ref">certificate of infeasibility</span></a> (such a
-<span class="math notranslate nohighlight">\(u^\star\)</span> is guaranteed to exist). Note that this is slightly different to
+<p>which yields <span class="math notranslate nohighlight">\(w^k \rightarrow u^\star + \mathcal{Q}(u^\star)\)</span> and
+<span class="math notranslate nohighlight">\(u^k \rightarrow u^\star\)</span>, where <span class="math notranslate nohighlight">\(u^\star\)</span> is a solution of the
+embedding (one is guaranteed to exist). Note that this is slightly different to
 the formulation in the original <a class="reference external" href="https://web.stanford.edu/~boyd/papers/scs.html">paper</a>, and corresponds to the
 latest algorithm described <a class="reference external" href="https://arxiv.org/abs/2004.02177">here</a>.  The
 algorithm consists of three steps.  The first step involves <a class="reference internal" href="../linear_solver/index.html#linear-solver"><span class="std std-ref">solving a

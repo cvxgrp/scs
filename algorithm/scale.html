@@ -371,13 +371,25 @@ another scale is a warm start in another metric.</p>
 </section>
 <section id="root-plus-function">
 <h2>Root-plus function<a class="headerlink" href="#root-plus-function" title="Link to this heading"></a></h2>
-<p>Finally, the <code class="code docutils literal notranslate"><span class="pre">root_plus</span></code> function is modified to be the solution
-of the following quadratic equation:</p>
+<p>The linear projection <span class="math notranslate nohighlight">\(\tilde u^{k+1} = (R + \mathcal{Q})^{-1} R w^k\)</span>
+reduces to solves with a fixed matrix and one scalar quadratic. Write
+<span class="math notranslate nohighlight">\(w^k = (\mu^k, \eta^k)\)</span> with <span class="math notranslate nohighlight">\(\mu^k \in \mathbf{R}^{n+m}\)</span> and
+<span class="math notranslate nohighlight">\(\eta^k \in \mathbf{R}\)</span>, let <span class="math notranslate nohighlight">\(R_{-1}\)</span> be the first <span class="math notranslate nohighlight">\(n+m\)</span>
+rows and columns of <span class="math notranslate nohighlight">\(R\)</span>, and let</p>
 <div class="math notranslate nohighlight">
-\[\tau^2 (d + r^\top R_{-1} r) + \tau (r^\top R_{-1} \mu^k - 2 r^\top R_{-1} p^k - d \eta^k) + p^k R_{-1} (p^k - \mu^k) = 0,\]</div>
-<p>where <span class="math notranslate nohighlight">\(R_{-1}\)</span> corresponds to the first <span class="math notranslate nohighlight">\(n+m\)</span> entries of <span class="math notranslate nohighlight">\(R\)</span>.
-Other than when computing <span class="math notranslate nohighlight">\(\kappa\)</span> (which does not affect the algorithm)
-this is the <em>only</em> place where <span class="math notranslate nohighlight">\(d\)</span> appears, so we have a lot of
+\[\begin{split}M = \begin{bmatrix} P &amp; A^\top \\ -A &amp; 0 \end{bmatrix}, \qquad
+p^k = (R_{-1} + M)^{-1} R_{-1} \mu^k, \qquad
+g = (R_{-1} + M)^{-1} \begin{bmatrix} c \\ b \end{bmatrix}.\end{split}\]</div>
+<p>Then <span class="math notranslate nohighlight">\(\tilde u^{k+1} = (p^k - \tau g, \tau)\)</span>, where <span class="math notranslate nohighlight">\(\tau\)</span> is the
+larger root of</p>
+<div class="math notranslate nohighlight">
+\[\tau^2 (d + g^\top R_{-1} g) + \tau (g^\top R_{-1} \mu^k - 2 g^\top R_{-1} p^k - d \eta^k) + (p^k)^\top R_{-1} (p^k - \mu^k) = 0,\]</div>
+<p>computed by the <code class="code docutils literal notranslate"><span class="pre">root_plus</span></code> function. This root is never negative, since
+the last term is <span class="math notranslate nohighlight">\(-(p^k)^\top M p^k \leq 0\)</span>. The vector <span class="math notranslate nohighlight">\(g\)</span> does
+not depend on the iterate, so each iteration solves only for <span class="math notranslate nohighlight">\(p^k\)</span> (see
+<a class="reference internal" href="../linear_solver/index.html#g-refinement"><span class="std std-ref">The solve for (c, -b)</span></a>).</p>
+<p>Other than when computing <span class="math notranslate nohighlight">\(\kappa\)</span> (which does not affect the algorithm)
+the quadratic is the <em>only</em> place where <span class="math notranslate nohighlight">\(d\)</span> appears, so we have a lot of
 flexibility in how to choose it and it can even change from iteration to
 iteration. It is an open question on how best to select this parameter.</p>
 </section>
