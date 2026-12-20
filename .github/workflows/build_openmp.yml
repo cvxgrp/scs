@@ -20,7 +20,9 @@ jobs:
       uses: actions/checkout@v7
 
     - name: install deps
-      run: sudo apt-get install libopenblas-dev liblapack-dev
+      uses: ./.github/actions/apt-install
+      with:
+        packages: libopenblas-dev liblapack-dev
 
     - name: Build SCS with OpenMP and test
       # Without USE_PARALLEL_PSD the PSD blocks are projected one after

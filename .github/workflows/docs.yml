@@ -16,8 +16,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Install OS dependencies
-        run: |
-          sudo apt-get update && sudo apt-get install -y doxygen liblapack-dev libblas-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: doxygen liblapack-dev libblas-dev
       - name: Setup Python
         uses: actions/setup-python@v7
         with:

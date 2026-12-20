@@ -1,0 +1,40 @@
+---
+name: Install apt packages
+description: >
+  apt-get update, then apt-get install -y the given packages, retrying the
+  transient repository and mirror failures that would otherwise fail the
+  whole job.
+
+inputs:
+  packages:
+    description: The packages to install, separated by spaces.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # apt-get update fails if any one source fails, including sources the
+    # runner image adds that SCS does not use: on 2026-12-20
+    # packages.microsoft.com refused one runner with a 403. So a failed update
+    # only warns, and the install runs with the package lists apt has; it
+    # fails if a source it needs could not be read, and the next attempt
+    # updates again.
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        for attempt in 1 2 3; do
+          if ! sudo apt-get update; then
+            echo "::warning::apt-get update failed (attempt ${attempt}/3); installing with the package lists apt has"
+          fi
+          # PACKAGES is unquoted on purpose: one argument per package.
+          if sudo apt-get install -y $PACKAGES; then
+            exit 0
+          fi
+          if [ "$attempt" -lt 3 ]; then
+            echo "apt-get install failed (attempt ${attempt}/3), retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          fi
+        done
+        echo "apt-get install $PACKAGES failed after 3 attempts" >&2
+        exit 1
