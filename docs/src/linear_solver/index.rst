@@ -92,10 +92,10 @@ The solve for :math:`(c, -b)`
 :math:`R`, and so :math:`K`, changes (see :ref:`updating_scale`), SCS solves
 :math:`K g = (c, -b)`. Every iteration until the next change uses that
 :math:`g`: it enters the quadratic that gives :math:`\tau` (the root-plus
-function in :ref:`scaling`, where it is written :math:`r`), and :math:`\tau g`
-is subtracted from that iteration's solve. An error in an iteration's own
-solve affects one iteration; an error in :math:`g` is repeated in every
-iteration rather than averaged out, and can limit the accuracy SCS reaches. So
+function in :ref:`scaling`), and :math:`\tau g` is subtracted from that
+iteration's solve. An error in an iteration's own solve affects one iteration;
+an error in :math:`g` is repeated in every iteration rather than averaged out,
+and can limit the accuracy SCS reaches. So
 :math:`g` is solved to about machine precision every time it is computed,
 rather than as accurately as SCS's current residuals need, as each
 iteration's solve is.
