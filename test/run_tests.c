@@ -61,7 +61,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 148
+#define MU_TOTAL_TESTS 152
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -133,6 +133,7 @@ _SKIP(random_prob)
 #include "spectral_cones_problems/test_ell1_cone.h"
 #include "spectral_cones_problems/test_ell1_and_nuc.h"
 #include "spectral_cones_problems/test_spectral_cones_fixes.h"
+#include "spectral_cones_problems/test_spectral_lapack.h"
 #include "spectral_cones_problems/test_spectral_metric_updates.h"
 #else
 _SKIP(exp_design)
@@ -148,6 +149,8 @@ _SKIP(test_logdet_warmstart_after_analytic)
 _SKIP(test_log_cone_ipm_neg_zero)
 _SKIP(test_ell1_cone_proj_direct)
 _SKIP(test_spectral_metric_updates)
+_SKIP(test_spectral_known_spectrum)
+_SKIP(test_spectral_lapack_int_overflow)
 #endif
 
 /* problems from public benchmark collections (problems/benchmark/README.md);
@@ -317,6 +320,8 @@ static void all_tests(void) {
   mu_run_test(test_norm_inf_nan);
   mu_run_test(test_aa_reject_lapack);
   mu_run_test(test_api_guards_and_comp_slack);
+  mu_run_test(test_api_null_outputs);
+  mu_run_test(test_failed_setup_keeps_listener);
   mu_run_test(test_normalize_roundtrip_lp);
   mu_run_test(test_normalize_roundtrip_qp);
   mu_run_test(exp_design);
@@ -332,6 +337,8 @@ static void all_tests(void) {
   mu_run_test(test_log_cone_ipm_neg_zero);
   mu_run_test(test_ell1_cone_proj_direct);
   mu_run_test(test_spectral_metric_updates);
+  mu_run_test(test_spectral_known_spectrum);
+  mu_run_test(test_spectral_lapack_int_overflow);
 }
 int main(void) {
   int i;
@@ -345,8 +352,8 @@ int main(void) {
    * count above 0: it is missing if the flag did not reach the tests, and the
    * tests do not link if it reached them but not the library (cones.c
    * defines the counter) */
-  scs_printf("SCS_FORCE_PSD_FALLBACK: %ld PSD blocks projected through syev / "
-             "heev\n",
+  scs_printf("SCS_FORCE_PSD_FALLBACK: %ld PSD blocks (and spectral matrix "
+             "cones) projected through syev / heev (gesvd)\n",
              (long)SCS(psd_fallbacks));
 #endif
   if (tests_skipped > 0) {

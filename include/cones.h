@@ -28,15 +28,14 @@ typedef struct SCS_PSD_LAPACK_SIZES ScsPsdLapackSizes;
 #ifdef USE_LAPACK
 struct SCS_PSD_WORK {
   /* Xs: the block, then its eigenvectors (syevd / heevd overwrite it with
-   * them); e: the eigenvalues; Z: the result of the log-determinant and
-   * sum-of-largest-eigenvalues projections (in psd_tw[0] when there are such
-   * cones, NULL otherwise); the PSD projections put theirs in work / cwork */
-  scs_float *Xs, *Z, *e, *work;
+   * them); e: the eigenvalues; work / cwork: LAPACK's work arrays, which the
+   * projections then use for their results */
+  scs_float *Xs, *e, *work;
   scs_float *gamma; /* PSD diagonal-congruence factors */
   scs_complex_float *cXs, *cwork;
   blas_int *iwork;
   /* lengths of work, cwork and iwork: the largest sizes of the blocks that
-   * use this workspace, and in psd_tw[0] at least lwork_syev for the
+   * use this workspace, and in psd_tw[0] at least spectral_lsz for the
    * spectral cones (lcwork is 0 without a complex block) */
   blas_int lwork, lcwork, liwork;
 };
@@ -49,8 +48,8 @@ struct SCS_PSD_LAPACK_SIZES {
 #endif
 
 #ifdef SCS_FORCE_PSD_FALLBACK
-/* test-only build flag (cones.c): number of PSD projections that fell back
- * to syev / heev */
+/* test-only build flag (cones.c): number of PSD blocks that fell back to
+ * syev / heev, and of spectral matrix cones that fell back to syev / gesvd */
 extern scs_int SCS(psd_fallbacks);
 #endif
 
@@ -115,14 +114,17 @@ struct SCS_CONE_WORK {
   SPECTRAL_TIMING(scs_float tot_time_mat_cone_proj;)
   SPECTRAL_TIMING(scs_float tot_time_vec_cone_proj;)
 
-  /* workspace for singular value decompositions: */
-  scs_float *s_nuc, *u_nuc, *vt_nuc, *work_nuc;
+  /* workspace for singular value decompositions (x_nuc: the matrix, which
+   * LAPACK overwrites; iwork_nuc: 8 n integers for gesdd): */
+  scs_float *x_nuc, *s_nuc, *u_nuc, *vt_nuc, *work_nuc;
+  blas_int *iwork_nuc;
   blas_int lwork_nuc;
 
-  /* the work-array size that the logdet and sum-of-largest projections pass
-   * to syev (in psd_tw[0]->work): syev's workspace query for the largest of
-   * these cones, which does not depend on the PSD blocks or their threads */
-  blas_int lwork_syev;
+  /* the work-array sizes that the logdet and sum-of-largest projections pass
+   * to syevd (with the arrays of psd_tw[0]): its workspace query for the
+   * largest of these cones, which does not depend on the PSD blocks or their
+   * threads */
+  ScsPsdLapackSizes spectral_lsz;
 
   /* workspace that is used internally in the logdet projection (for example,
      the gradient and Hessian of the objective function in the projection
@@ -134,9 +136,6 @@ struct SCS_CONE_WORK {
 
   /* Stats for spectral projections, assuming there is only one spectral cone */
   Newton_stats newton_stats;
-
-  /* workspace for projection onto sum-largest-evals cone */
-  scs_float *work_sum_of_largest;
 #endif
 };
 
@@ -148,6 +147,12 @@ scs_int SCS(validate_cones)(const ScsData *d, const ScsCone *k);
 scs_int SCS(proj_dual_cone)(scs_float *x, ScsConeWork *c,
                             const ScsScaling *scal, scs_float *r_y);
 void SCS(finish_cone)(ScsConeWork *c);
+#ifdef USE_LAPACK
+/* shared by the PSD and spectral matrix cone projections (cones.c) */
+scs_int SCS(lapack_fall_back)(blas_int info);
+blas_int SCS(sym_eig)(const scs_float *X, scs_int n, ScsPsdWork *w,
+                      const ScsPsdLapackSizes *sz);
+#endif
 void SCS(set_r_y)(const ScsConeWork *c, scs_float scale, scs_float *r_y);
 void SCS(enforce_cone_boundaries)(const ScsConeWork *c, scs_float *vec,
                                   scs_float (*f)(const scs_float *, scs_int),

@@ -1,6 +1,8 @@
 #include <math.h>
+#include <signal.h>
 
 #include "aa.h"
+#include "ctrlc.h"
 #include "glbopts.h"
 #include "linalg.h"
 #include "minunit.h"
@@ -238,4 +240,106 @@ static const char *test_api_guards_and_comp_slack(void) {
   }
 
   return 0;
+}
+
+/*
+ * scs() and scs_solve() given a NULL sol, info or work: they return SCS_FAILED
+ * and report the failure in whichever of sol and info they did get. scs() used
+ * to read the status from info, so it crashed on a NULL info, and with a NULL
+ * sol it returned whatever status info held before the call (here SCS_SOLVED).
+ */
+static const char *test_api_null_outputs(void) {
+  ScsCone *k = (ScsCone *)scs_calloc(1, sizeof(ScsCone));
+  ScsData *d = (ScsData *)scs_calloc(1, sizeof(ScsData));
+  ScsSettings *stgs = (ScsSettings *)scs_calloc(1, sizeof(ScsSettings));
+  ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+  ScsInfo info = {0};
+  ScsMatrix A = {0};
+  scs_float Ax[] = {-1.0};
+  scs_int Ai[] = {0};
+  scs_int Ap[] = {0, 1};
+  scs_float b[] = {-1.0};
+  scs_float c[] = {1.0};
+
+  A.m = 1;
+  A.n = 1;
+  A.x = Ax;
+  A.i = Ai;
+  A.p = Ap;
+  d->m = 1;
+  d->n = 1;
+  d->A = &A;
+  d->b = b;
+  d->c = c;
+  k->l = 1;
+  scs_set_default_settings(stgs);
+  stgs->verbose = 0;
+
+  mu_assert("api_null_outputs: the problem itself should solve",
+            scs(d, k, stgs, sol, &info) == SCS_SOLVED);
+
+  mu_assert("api_null_outputs: scs with NULL info should fail",
+            scs(d, k, stgs, sol, SCS_NULL) == SCS_FAILED);
+  mu_assert("api_null_outputs: sol is not NaN after NULL info",
+            isnan(sol->x[0]) && isnan(sol->y[0]) && isnan(sol->s[0]));
+
+  info.status_val = SCS_SOLVED;
+  mu_assert("api_null_outputs: scs with NULL sol should fail",
+            scs(d, k, stgs, SCS_NULL, &info) == SCS_FAILED);
+  mu_assert("api_null_outputs: info does not report the NULL sol",
+            info.status_val == SCS_FAILED);
+
+  mu_assert("api_null_outputs: scs with NULL sol and info should fail",
+            scs(d, k, stgs, SCS_NULL, SCS_NULL) == SCS_FAILED);
+
+  info.status_val = SCS_SOLVED;
+  mu_assert("api_null_outputs: scs_solve with NULL work should fail",
+            scs_solve(SCS_NULL, sol, &info, 0) == SCS_FAILED);
+  mu_assert("api_null_outputs: info does not report the NULL work",
+            info.status_val == SCS_FAILED);
+
+  SCS(free_sol)(sol);
+  scs_free(k);
+  scs_free(d);
+  scs_free(stgs);
+  return 0;
+}
+
+/*
+ * A call to scs() that fails at setup leaves the ctrl-c handler of a solve
+ * running in another thread in place. The handler is shared by the process and
+ * counted (ctrlc.c): the failing call used to end a listener it had never
+ * started, which removed the other solve's, and ctrl-c then killed the process
+ * instead of stopping that solve. The running solve is played by a listener
+ * started here. SIGINT is ignored underneath, so that without the handler the
+ * test fails rather than being killed. (Not on Windows, where SCS does not
+ * use signals, nor without ctrl-c support.)
+ */
+static const char *test_failed_setup_keeps_listener(void) {
+#if CTRLC > 0 && !defined(_WIN32)
+  ScsInfo info = {0};
+  ScsSolution *sol = (ScsSolution *)scs_calloc(1, sizeof(ScsSolution));
+  scs_int exitflag, before, after;
+  void (*old_handler)(int) = signal(SIGINT, SIG_IGN);
+
+  scs_start_interrupt_listener();
+  before = scs_is_interrupted();
+  /* fails in every build, also those without validation */
+  exitflag = scs(SCS_NULL, SCS_NULL, SCS_NULL, sol, &info);
+  raise(SIGINT);
+  after = scs_is_interrupted();
+  scs_end_interrupt_listener();
+  signal(SIGINT, old_handler);
+  SCS(free_sol)(sol);
+
+  mu_assert("failed_setup_keeps_listener: scs with NULL data should fail",
+            exitflag == SCS_FAILED && info.status_val == SCS_FAILED);
+  mu_assert("failed_setup_keeps_listener: interrupted before ctrl-c", !before);
+  mu_assert("failed_setup_keeps_listener: the failed call removed the "
+            "handler of the running solve",
+            after);
+  return 0;
+#else
+  return mu_skipped;
+#endif
 }

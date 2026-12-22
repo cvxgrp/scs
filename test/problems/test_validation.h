@@ -48,6 +48,22 @@ static const char *test_validation(void) {
     scs_free(stgs);                                                      \
   } while (0)
 
+  /* missing b */
+  VALIDATION_SETUP();
+  scs_free(d->b);
+  d->b = SCS_NULL;
+  exitflag = scs(d, k, stgs, sol, &info);
+  mu_assert("validation: NULL b should fail", exitflag == SCS_FAILED);
+  VALIDATION_CLEANUP();
+
+  /* missing c */
+  VALIDATION_SETUP();
+  scs_free(d->c);
+  d->c = SCS_NULL;
+  exitflag = scs(d, k, stgs, sol, &info);
+  mu_assert("validation: NULL c should fail", exitflag == SCS_FAILED);
+  VALIDATION_CLEANUP();
+
   /* eps_abs < 0 */
   VALIDATION_SETUP();
   stgs->eps_abs = -1;

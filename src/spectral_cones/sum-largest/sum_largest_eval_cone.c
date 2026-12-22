@@ -24,10 +24,6 @@
 extern "C" {
 #endif
 
-void BLAS(syev)(const char *jobz, const char *uplo, blas_int *n, scs_float *a,
-                blas_int *lda, scs_float *w, scs_float *work, blas_int *lwork,
-                blas_int *info);
-
 void BLAS(scal)(const blas_int *n, const scs_float *sa, scs_float *sx,
                 const blas_int *incx);
 
@@ -68,36 +64,26 @@ scs_int SCS(proj_sum_largest_evals)(scs_float *tX, scs_int n, scs_int k,
   scs_float sqrt2_inv = 1.0 / sqrt2;
   scs_float *Xs = c->psd_tw->Xs;
   scs_float *e = c->psd_tw->e;
-  scs_float *Z = c->psd_tw->Z;
-  scs_float *work = c->psd_tw->work;
-  blas_int lwork = c->lwork_syev; /* see set_up_psd_work in cones.c */
-  blas_int info = 0;
+  /* n^2 entries each of the work array, which has more than 2n^2: a copy of
+   * the eigenvectors, and the result */
+  scs_float *evecs = c->psd_tw->work;
+  scs_float *Z = evecs + (size_t)n * n;
+  blas_int info;
   scs_int status;
   char transN;
   char transY;
   scs_float one;
   scs_float zero;
 
-  /* copy lower triangular matrix into full matrix */
-  for (i = 0; i < n; ++i) {
-    memcpy(&(Xs[i * (n + 1)]), &(X[i * n - ((i - 1) * i) / 2]),
-           (n - i) * sizeof(scs_float));
-  }
-
-  /* rescale diags by sqrt(2) */
-  BLAS(scal)(&nb, &sqrt2, Xs, &nb_plus_one);
-
   /*
-   * Eigendecomposition. On exit, the lower triangular part of Xs stores
+   * Eigendecomposition of sqrt(2) times the matrix. On exit, Xs stores
    * the eigenvectors. The vector e stores the eigenvalues in ascending
    * order (smallest eigenvalue first)
    */
-  BLAS(syev)("Vectors", "Lower", &nb, Xs, &nb, e, work, &lwork, &info);
-  /* info < 0: bad argument. info > 0: no convergence, so 'e' and 'Xs' hold
-   * partial results. Either way the eigendecomposition below it is built on
-   * is meaningless, so fail rather than return a bogus projection. */
+  info = SCS(sym_eig)(X, n, c->psd_tw, &c->spectral_lsz);
   if (info != 0) {
-    scs_printf("FATAL: LAPACK syev error in sum-of-largest cone, info = %li\n",
+    scs_printf("FATAL: LAPACK eigendecomposition error in sum-of-largest "
+               "cone, info = %li\n",
                (long)info);
     return -1;
   }
@@ -119,7 +105,7 @@ scs_int SCS(proj_sum_largest_evals)(scs_float *tX, scs_int n, scs_int k,
   }
 
   /* recover projection onto spectral *matrix* cone */
-  memcpy(c->work_sum_of_largest, Xs, n * n * sizeof(*Xs));
+  memcpy(evecs, Xs, (size_t)n * n * sizeof(*Xs));
   for (i = 0; i < n; ++i) {
     BLAS(scal)(&nb, &e[i], &Xs[i * n], &one_int);
   }
@@ -130,8 +116,8 @@ scs_int SCS(proj_sum_largest_evals)(scs_float *tX, scs_int n, scs_int k,
   zero = 0.0;
 
   /* it is not safe to have overlapping matrices for dgemm_. */
-  BLAS(gemm)(&transN, &transY, &nb, &nb, &nb, &one, Xs, &nb,
-             c->work_sum_of_largest, &nb, &zero, Z, &nb);
+  BLAS(gemm)(&transN, &transY, &nb, &nb, &nb, &one, Xs, &nb, evecs, &nb,
+             &zero, Z, &nb);
 
   BLAS(scal)(&nb, &sqrt2_inv, Z, &nb_plus_one);
 
