@@ -2974,12 +2974,13 @@ static scs_float proj_box_cone(scs_float *tx, const scs_float *bl,
 
   t = box_t_newton(x, bl, bu, bsize - 1, tx[0], rho_t, rinv, t_wm, kk);
 
-  /* Apply calculated t to x */
+  /* Apply calculated t to x: clip it to [t * bl, t * bu]. Without branches, so
+   * that the compiler can vectorize it. When t = 0 the bound of an infinite
+   * bl or bu is NaN, which compares false and so does not clip. */
   for (j = 0; j < bsize - 1; j++) {
-    if (x[j] > t * bu[j])
-      x[j] = t * bu[j];
-    else if (x[j] < t * bl[j])
-      x[j] = t * bl[j];
+    scs_float xj = x[j], lo = t * bl[j], hi = t * bu[j];
+    scs_float clipped = xj < lo ? lo : xj;
+    x[j] = xj > hi ? hi : clipped;
   }
   tx[0] = t;
   return t;
