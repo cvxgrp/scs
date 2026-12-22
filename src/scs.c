@@ -406,6 +406,11 @@ static void populate_on_failure(scs_int m, scs_int n, ScsSolution *sol,
   }
 }
 
+/* Reports a failure in sol and info (either may be NULL) and returns its
+ * status. With w, it ends a solve, and so the interrupt listener that
+ * scs_solve started. Without w (scs_init failed) there is no listener to end:
+ * they are counted for the whole process, so ending one here would remove the
+ * ctrl-c handler of a solve in another thread. */
 static scs_int failure(ScsWork *w, scs_int m, scs_int n, ScsSolution *sol,
                        ScsInfo *info, scs_int stint, const char *msg,
                        const char *ststr) {
@@ -414,7 +419,9 @@ static scs_int failure(ScsWork *w, scs_int m, scs_int n, ScsSolution *sol,
   populate_on_failure(m, n, sol, info, status, ststr);
   set_info_aa_stats(info, w ? w->accel : SCS_NULL);
   scs_printf("Failure:%s\n", msg);
-  scs_end_interrupt_listener();
+  if (w) {
+    scs_end_interrupt_listener();
+  }
   return status;
 }
 
@@ -427,6 +434,10 @@ static scs_int validate_settings(const ScsSettings *stgs);
 
 static scs_int validate(const ScsData *d, const ScsCone *k,
                         const ScsSettings *stgs) {
+  if (!d->b || !d->c) {
+    scs_printf("b and c must both be given\n");
+    return -1;
+  }
   if (d->m <= 0 || d->n <= 0) {
     scs_printf("m and n must both be greater than 0; m = %li, n = %li\n",
                (long)d->m, (long)d->n);
@@ -2438,6 +2449,10 @@ scs_int scs_solve(ScsWork *w, ScsSolution *sol, ScsInfo *info,
             total_lin_sys_time = 0.0;
   if (!sol || !w || !info) {
     scs_printf("ERROR: missing ScsWork, ScsSolution or ScsInfo input\n");
+    /* in what was given; not failure(), no listener has been started yet */
+    populate_on_failure(w ? w->d->m : -1, w ? w->d->n : -1, sol, info,
+                        SCS_FAILED, "failure");
+    set_info_aa_stats(info, SCS_NULL);
     return SCS_FAILED;
   }
   scs_int l = w->d->m + w->d->n + 1;
@@ -2737,8 +2752,7 @@ scs_int scs(const ScsData *d, const ScsCone *k, const ScsSettings *stgs,
   scs_int status;
   ScsWork *w = scs_init(d, k, stgs);
   if (w) {
-    scs_solve(w, sol, info, stgs->warm_start);
-    status = info->status_val;
+    status = scs_solve(w, sol, info, stgs->warm_start);
   } else {
     status = failure(SCS_NULL, d ? d->m : -1, d ? d->n : -1, sol, info,
                      SCS_FAILED, "could not initialize work", "failure");
