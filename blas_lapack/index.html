@@ -58,6 +58,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#projection-onto-the-psd-cone">Projection onto the PSD cone</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#what-it-costs-and-gains">What it costs and gains</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#complex-blocks">Complex blocks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#spectral-cones">Spectral cones</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#if-lapack-does-not-converge">If LAPACK does not converge</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#very-large-blocks">Very large blocks</a></li>
 </ul>
@@ -224,6 +225,17 @@ takes about <span class="math notranslate nohighlight">\(6n^2\)</span> floating-
 </ul>
 <p>SDPLIB has no complex blocks.</p>
 </section>
+<section id="spectral-cones">
+<h3>Spectral cones<a class="headerlink" href="#spectral-cones" title="Link to this heading"></a></h3>
+<p>The matrix cones among the <a class="reference internal" href="../api/cones.html#spectral-cones"><span class="std std-ref">spectral cones</span></a> use the same
+kind of routine: <code class="code docutils literal notranslate"><span class="pre">syevd</span></code> for the log-determinant and
+sum-of-largest-eigenvalues cones, and <code class="code docutils literal notranslate"><span class="pre">gesdd</span></code>, LAPACK’s divide-and-conquer
+singular value decomposition, for the nuclear norm cone. Earlier versions used
+<code class="code docutils literal notranslate"><span class="pre">syev</span></code> and <code class="code docutils literal notranslate"><span class="pre">gesvd</span></code>. With Apple Accelerate, problems with one such
+cone of size 100 to 200 now solve in 0.3 to 0.6 of the time, in the same
+iterations. The work array of <code class="code docutils literal notranslate"><span class="pre">gesdd</span></code> has about <span class="math notranslate nohighlight">\(4n^2\)</span> entries for a
+matrix of size <span class="math notranslate nohighlight">\(m \times n\)</span>, <span class="math notranslate nohighlight">\(m \geq n\)</span>.</p>
+</section>
 <section id="if-lapack-does-not-converge">
 <h3>If LAPACK does not converge<a class="headerlink" href="#if-lapack-does-not-converge" title="Link to this heading"></a></h3>
 <p>When LAPACK reports that the eigendecomposition of a block did not converge,
@@ -235,7 +247,8 @@ not converge on one iterate of <code class="docutils literal notranslate"><span 
 <code class="code docutils literal notranslate"><span class="pre">dsyevr</span></code> did not converge on the block of
 <a class="reference external" href="https://github.com/cvxgrp/scs/issues/531">issue #531</a>. If the QR-based
 routine fails as well, the solve stops with status <code class="docutils literal notranslate"><span class="pre">failure</span></code> and the message
-<code class="docutils literal notranslate"><span class="pre">error</span> <span class="pre">in</span> <span class="pre">project_cones</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">error</span> <span class="pre">in</span> <span class="pre">project_cones</span></code>. The spectral cones do the same, with <code class="code docutils literal notranslate"><span class="pre">gesvd</span></code>
+as the fallback of <code class="code docutils literal notranslate"><span class="pre">gesdd</span></code>.</p>
 </section>
 <section id="very-large-blocks">
 <h3>Very large blocks<a class="headerlink" href="#very-large-blocks" title="Link to this heading"></a></h3>
