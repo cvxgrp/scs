@@ -114,7 +114,7 @@ void BLASC(scal)(const blas_int *n, const SCS_BLAS_COMPLEX_TYPE *sa,
                  SCS_BLAS_COMPLEX_TYPE *sx, const blas_int *incx);
 
 /* Fallbacks for when syevd / heevd report no convergence, see
- * proj_semi_definite_cone. syev is also used by the spectral cones. */
+ * SCS(sym_eig) and proj_complex_semi_definite_cone */
 void BLAS(syev)(const char *jobz, const char *uplo, blas_int *n, scs_float *a,
                 blas_int *lda, scs_float *w, scs_float *work, blas_int *lwork,
                 blas_int *info);
@@ -125,10 +125,10 @@ void BLASC(heev)(const char *jobz, const char *uplo, blas_int *n,
                  blas_int *info);
 
 #ifdef USE_SPECTRAL_CONES
-void BLAS(gesvd)(const char *jobu, const char *jobvt, const blas_int *m,
-                 const blas_int *n, scs_float *a, const blas_int *lda,
-                 scs_float *s, scs_float *u, const blas_int *ldu, scs_float *vt,
-                 const blas_int *ldvt, scs_float *work, const blas_int *lwork,
+void BLAS(gesdd)(const char *jobz, const blas_int *m, const blas_int *n,
+                 scs_float *a, const blas_int *lda, scs_float *s, scs_float *u,
+                 const blas_int *ldu, scs_float *vt, const blas_int *ldvt,
+                 scs_float *work, const blas_int *lwork, blas_int *iwork,
                  blas_int *info);
 
 /* Forward declare spectral matrix cone projections */
@@ -321,8 +321,8 @@ void SCS(finish_cone)(ScsConeWork *c) {
     scs_int t, j;
     for (t = 0; t < MAX(c->psd_nthreads, 1); ++t) {
       ScsPsdWork *w = &(c->psd_tw[t]);
-      void *bufs[] = {w->Xs,  w->Z,     w->e,    w->work,
-                      w->gamma, w->cXs, w->cwork, w->iwork};
+      void *bufs[] = {w->Xs,  w->e,     w->work, w->gamma,
+                      w->cXs, w->cwork, w->iwork};
       for (j = 0; j < (scs_int)(sizeof(bufs) / sizeof(bufs[0])); ++j) {
         if (bufs[j])
           scs_free(bufs[j]);
@@ -355,6 +355,8 @@ void SCS(finish_cone)(ScsConeWork *c) {
     scs_free(c->work_logdet);
   if (c->saved_log_projs)
     scs_free(c->saved_log_projs);
+  if (c->x_nuc)
+    scs_free(c->x_nuc);
   if (c->s_nuc)
     scs_free(c->s_nuc);
   if (c->u_nuc)
@@ -363,8 +365,8 @@ void SCS(finish_cone)(ScsConeWork *c) {
     scs_free(c->vt_nuc);
   if (c->work_nuc)
     scs_free(c->work_nuc);
-  if (c->work_sum_of_largest)
-    scs_free(c->work_sum_of_largest);
+  if (c->iwork_nuc)
+    scs_free(c->iwork_nuc);
   if (c->log_cone_warmstarts)
     scs_free(c->log_cone_warmstarts);
   if (c->work_ell1)
@@ -1604,20 +1606,17 @@ static scs_int set_up_psd_schedule(ScsConeWork *c, const ScsCone *k) {
 
 #ifdef USE_LAPACK
 /* Buffers of a workspace for eigenvalues up to n, real matrices up to nr,
- * complex ones up to nc, and results of the spectral cones up to nz (none
- * if 0). No buffer for the eigenvectors: syevd and heevd return them in Xs
- * and cXs, and the PSD projections put their results in the work arrays. */
+ * complex ones up to nc (none if 0). No buffer for the eigenvectors: syevd
+ * and heevd return them in Xs and cXs, and the projections put their results
+ * in the work arrays. */
 static scs_int alloc_psd_bufs(ScsPsdWork *w, blas_int n, blas_int nr,
-                              blas_int nc, blas_int nz) {
+                              blas_int nc) {
   w->e = (scs_float *)scs_calloc(n, sizeof(scs_float));
   w->gamma = (scs_float *)scs_calloc(n, sizeof(scs_float));
   if (!w->e || !w->gamma)
     return -1;
   if (nr > 0 &&
       !(w->Xs = (scs_float *)scs_calloc((size_t)nr * nr, sizeof(scs_float))))
-    return -1;
-  if (nz > 0 &&
-      !(w->Z = (scs_float *)scs_calloc((size_t)nz * nz, sizeof(scs_float))))
     return -1;
   if (nc > 0 && !(w->cXs = (scs_complex_float *)scs_calloc(
                       (size_t)nc * nc, sizeof(scs_complex_float))))
@@ -1707,6 +1706,13 @@ static scs_int alloc_psd_work_arrays(ScsPsdWork *w, blas_int lwork,
  * test-only build flag SCS_FORCE_PSD_FALLBACK sends every block through the
  * fallback, so CI covers it.
  *
+ * The logdet and sum-of-largest-eigenvalues cones use the same routine and
+ * fallback (SCS(sym_eig)), where they used syev before. With Accelerate on an
+ * Apple M4, solves with one such cone took 0.53-0.62x as long at n = 100 and
+ * 0.31-0.37x at n = 200, in the same iterations. The nuclear norm cone uses
+ * gesdd, the divide and conquer SVD, with gesvd as its fallback, see
+ * nuclear_cone.c.
+ *
  * Work-array sizes: LAPACK's workspace query at the size of each block
  * (psd_lsz), and at least the minimum that LAPACK documents (psd_min_sizes).
  * Every call for a block passes these sizes, see PARALLEL PROJECTION above.
@@ -1730,20 +1736,25 @@ static void psd_min_sizes(double n, scs_int cplx, double *lw, double *lcw,
   *liw = 3. + 5. * n;
 }
 
-/* Whether the work arrays of a PSD block of size n >= 2 fit in a blas_int.
- * Prints why not if they do not. */
-static scs_int psd_block_fits(scs_int n, scs_int cplx) {
-  double lw, lcw, liw;
-  psd_min_sizes((double)n, cplx, &lw, &lcw, &liw);
+/* Whether a LAPACK work array of lw entries, for a cone of the given name and
+ * size n, fits in a blas_int. Prints why not if it does not. */
+static scs_int lapack_work_fits(double lw, const char *name, scs_int n) {
   if (lw <= (double)SCS_BLAS_INT_MAX)
     return 1;
-  scs_printf("FATAL: a %sPSD cone of size %li needs a LAPACK work array of "
+  scs_printf("FATAL: a %s cone of size %li needs a LAPACK work array of "
              "%.0f entries, more than LAPACK integers can count here (%.0f). "
              "Use SCS with a BLAS and LAPACK with 64-bit integers (build "
              "option BLAS64) for cones this large, and with 64-bit SCS "
              "integers (DLONG) as well above size 46340.\n",
-             cplx ? "complex " : "", (long)n, lw, (double)SCS_BLAS_INT_MAX);
+             name, (long)n, lw, (double)SCS_BLAS_INT_MAX);
   return 0;
+}
+
+/* The same for the eigendecomposition of a matrix of size n */
+static scs_int eig_work_fits(scs_int n, scs_int cplx, const char *name) {
+  double lw, lcw, liw;
+  psd_min_sizes((double)n, cplx, &lw, &lcw, &liw);
+  return lapack_work_fits(lw, name, n);
 }
 
 /* A size that LAPACK returns as a floating-point number, rounded up by one
@@ -1798,8 +1809,8 @@ static scs_int query_psd_block_sizes(ScsPsdWork *w, blas_int n, scs_int cplx,
  * the same size and kind share one query, and blocks of size 1 call no
  * LAPACK and keep zero sizes. n_spec is the largest logdet or
  * sum-of-largest-eigenvalues cone that this workspace also serves (only
- * workspace 0 does), or 0: it then gets the buffers of that size and the
- * work array of the size those projections pass to syev (c->lwork_syev). */
+ * workspace 0 does), or 0: it then gets the buffers of that size and work
+ * arrays of the sizes those projections pass to syevd (c->spectral_lsz). */
 static scs_int set_up_psd_work(ScsConeWork *c, const ScsCone *k, scs_int t,
                                blas_int n_spec, blas_int min_gamma_n) {
   ScsPsdWork *w = &(c->psd_tw[t]);
@@ -1823,7 +1834,7 @@ static scs_int set_up_psd_work(ScsConeWork *c, const ScsCone *k, scs_int t,
   nr = nr > 1 ? nr : 0;
   nc = nc > 1 ? nc : 0;
   if (alloc_psd_bufs(w, MAX(MAX(MAX(MAX(nr, nc), n_spec), min_gamma_n), 1),
-                     MAX(nr, n_spec), nc, n_spec) < 0)
+                     MAX(nr, n_spec), nc) < 0)
     return -1;
   for (j = j0; j < j1; ++j) {
     scs_int b = c->psd_blk[j], cplx = b >= k->ssize;
@@ -1841,28 +1852,16 @@ static scs_int set_up_psd_work(ScsConeWork *c, const ScsCone *k, scs_int t,
     lcwork = MAX(lcwork, last[cplx].lcwork);
   }
 #ifdef USE_SPECTRAL_CONES
-  /* The logdet and sum-of-largest projections eigendecompose with syev in
-   * this workspace's Xs, e and work. They pass c->lwork_syev, syev's own
-   * workspace query for the largest of these cones, not the length of the
-   * work array: that length depends on the PSD blocks of list 0, and so on
-   * the number of threads, which the blocking inside syev (and its rounding)
-   * then would too. Neither size bounds the other: a spectral cone can be
-   * larger than every PSD block, and syev's optimum (34n with Accelerate and
-   * netlib) is above syevd's minimum for n < 14. */
+  /* The logdet and sum-of-largest projections eigendecompose in this
+   * workspace too. They pass syevd the sizes of its workspace query for the
+   * largest of these cones, not the lengths of the work arrays: those depend
+   * on the PSD blocks of list 0, and so on the number of threads, which the
+   * blocking inside syevd (and its rounding) then would too. */
   if (n_spec > 0) {
-    blas_int neg_one = -1, info = 0;
-    scs_float wkopt = 0.0;
-    BLAS(syev)("V", "L", &n_spec, w->Xs, &n_spec, w->e, &wkopt, &neg_one,
-               &info);
-    if (info != 0) {
-      scs_printf("FATAL: syev workspace query failure, info = %li\n",
-                 (long)info);
+    if (query_psd_block_sizes(w, n_spec, 0, &c->spectral_lsz) < 0)
       return -1;
-    }
-    /* syev's documented minimum: max(1, 3n - 1) */
-    c->lwork_syev =
-        lapack_size((double)wkopt, MAX(1., 3. * (double)n_spec - 1.));
-    lwork = MAX(lwork, c->lwork_syev);
+    lwork = MAX(lwork, c->spectral_lsz.lwork);
+    liwork = MAX(liwork, c->spectral_lsz.liwork);
   }
 #endif
   return alloc_psd_work_arrays(w, lwork, liwork, lcwork);
@@ -1886,13 +1885,13 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
    * do not fit in a blas_int */
   for (i = 0; i < k->ssize; ++i) {
     if (k->s[i] > 1) {
-      if (!psd_block_fits(k->s[i], 0))
+      if (!eig_work_fits(k->s[i], 0, "PSD"))
         return -1;
       max_real_psd_n = MAX(max_real_psd_n, (blas_int)k->s[i]);
     }
   }
   for (i = 0; i < k->cssize; ++i) {
-    if (k->cs[i] > 1 && !psd_block_fits(k->cs[i], 1))
+    if (k->cs[i] > 1 && !eig_work_fits(k->cs[i], 1, "complex PSD"))
       return -1;
   }
 
@@ -1906,9 +1905,14 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
   blas_int n_max_sl = 1;
 
   /* Spectral Dimensions */
-  for (i = 0; i < k->sl_size; ++i)
+  for (i = 0; i < k->sl_size; ++i) {
+    if (!eig_work_fits(k->sl_n[i], 0, "sum-of-largest-eigenvalues"))
+      return -1;
     n_max_sl = MAX(n_max_sl, (blas_int)k->sl_n[i]);
+  }
   for (i = 0; i < k->dsize; ++i) {
+    if (!eig_work_fits(k->d[i], 0, "log-determinant"))
+      return -1;
     n_logdet_total += (blas_int)k->d[i];
     n_max_logdet = MAX(n_max_logdet, (blas_int)k->d[i]);
   }
@@ -1923,14 +1927,6 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
     if (!c->log_cone_warmstarts || !c->work_logdet || !c->saved_log_projs)
       return -1;
   }
-  /* Sum Largest Allocation */
-  if (k->sl_size > 0) {
-    c->work_sum_of_largest = (scs_float *)scs_calloc(
-        (size_t)n_max_sl * n_max_sl, sizeof(scs_float));
-    if (!c->work_sum_of_largest)
-      return -1;
-  }
-
   /* The logdet and sum-of-largest projections work in workspace 0 */
   if (k->dsize > 0 || k->sl_size > 0)
     n_spec = MAX(n_max_logdet, n_max_sl);
@@ -1954,31 +1950,50 @@ static scs_int set_up_cone_work_spaces(ScsConeWork *c, const ScsCone *k) {
   }
 
 #ifdef USE_SPECTRAL_CONES
-  /* 3. Nuclear Norm Workspace (gesvd) */
+  /* 3. Nuclear Norm Workspace (gesdd, and gesvd as its fallback) */
   if (k->nucsize > 0) {
     blas_int m_max = 1, n_max_n = 1;
+    double lw_min = 0.;
     for (i = 0; i < k->nucsize; ++i) {
+      /* The smallest work array for an m x n matrix, m >= n, that every
+       * version of gesdd accepts (jobz = "S"): LAPACK has documented
+       * 4n^2 + 7n, n (6 + 4n) + m and 3n + max(m, 4n^2 + 4n). It is above
+       * gesvd's minimum of max(3n + m, 5n) as well. */
+      double m = (double)k->nuc_m[i], n = (double)k->nuc_n[i];
+      double lw = 4. * n * n + 7. * n + m;
+      if (!lapack_work_fits(lw, "nuclear norm", k->nuc_n[i]))
+        return -1;
+      lw_min = MAX(lw_min, lw);
       m_max = MAX(m_max, (blas_int)k->nuc_m[i]);
       n_max_n = MAX(n_max_n, (blas_int)k->nuc_n[i]);
     }
 
+    c->x_nuc = (scs_float *)scs_calloc((size_t)m_max * n_max_n,
+                                       sizeof(scs_float));
     c->s_nuc = (scs_float *)scs_calloc(n_max_n, sizeof(scs_float));
     c->u_nuc = (scs_float *)scs_calloc((size_t)m_max * n_max_n,
                                        sizeof(scs_float));
     c->vt_nuc = (scs_float *)scs_calloc((size_t)n_max_n * n_max_n,
                                         sizeof(scs_float));
-    if (!c->s_nuc || !c->u_nuc || !c->vt_nuc)
+    /* gesdd: 8 min(m, n) */
+    c->iwork_nuc = (blas_int *)scs_calloc((size_t)8 * n_max_n,
+                                          sizeof(blas_int));
+    if (!c->x_nuc || !c->s_nuc || !c->u_nuc || !c->vt_nuc || !c->iwork_nuc)
       return -1;
 
-    BLAS(gesvd)("S", "A", &m_max, &n_max_n, c->u_nuc, &m_max, c->s_nuc,
-                c->u_nuc, &m_max, c->vt_nuc, &n_max_n, &wkopt, &neg_one, &info);
+    BLAS(gesdd)("S", &m_max, &n_max_n, c->x_nuc, &m_max, c->s_nuc, c->u_nuc,
+                &m_max, c->vt_nuc, &n_max_n, &wkopt, &neg_one, c->iwork_nuc,
+                &info);
 
-    if (info != 0)
+    if (info != 0) {
+      scs_printf("FATAL: gesdd workspace query failure, info = %li\n",
+                 (long)info);
       return -1;
+    }
 
     /* We allocate work_nuc separately to avoid aliasing risks during SVD
      * perations */
-    c->lwork_nuc = (blas_int)(wkopt + 1);
+    c->lwork_nuc = lapack_size((double)wkopt, lw_min);
     c->work_nuc = (scs_float *)scs_calloc(c->lwork_nuc, sizeof(scs_float));
     if (!c->work_nuc)
       return -1;
@@ -2058,19 +2073,20 @@ static void unpack_csd_lower(const scs_float *X, scs_int n,
 }
 
 #ifdef SCS_FORCE_PSD_FALLBACK
-/* Test-only build flag: every syevd / heevd call of the PSD projection is
- * treated as if it had not converged, after it has run and overwritten the
- * block, so a test build projects every PSD block through the syev / heev
- * fallback, which no LAPACK we test with reaches on the tests otherwise.
- * psd_fallbacks counts the fallbacks, so that the tests can check that the
- * flag reached the compiler. */
+/* Test-only build flag: every syevd / heevd call (and gesdd call of the
+ * nuclear norm cone) is treated as if it had not converged, after it has run
+ * and overwritten the block, so a test build projects every PSD block and
+ * spectral matrix cone through the syev / heev (gesvd) fallback, which no
+ * LAPACK we test with reaches on the tests otherwise. psd_fallbacks counts
+ * the fallbacks, so that the tests can check that the flag reached the
+ * compiler. */
 scs_int SCS(psd_fallbacks) = 0;
 #endif
 
-/* Whether to decompose a block again with syev / heev after syevd / heevd
- * returned info: when it reports no convergence (info > 0). Always, unless
- * info < 0, under SCS_FORCE_PSD_FALLBACK. */
-static scs_int psd_fall_back(blas_int info) {
+/* Whether to decompose a block again with syev / heev (gesvd) after syevd /
+ * heevd (gesdd) returned info: when it reports no convergence (info > 0).
+ * Always, unless info < 0, under SCS_FORCE_PSD_FALLBACK. */
+scs_int SCS(lapack_fall_back)(blas_int info) {
 #ifdef SCS_FORCE_PSD_FALLBACK
   if (info < 0)
     return 0;
@@ -2082,6 +2098,45 @@ static scs_int psd_fall_back(blas_int info) {
 #else
   return info > 0;
 #endif
+}
+
+/* Eigendecomposition of an n x n symmetric matrix, given by its lower
+ * triangle X, stored column-wise with the off-diagonal entries scaled by
+ * sqrt(2) (svec), for the PSD blocks and the logdet and sum-of-largest cones.
+ * Computes sqrt(2) times the matrix = Xs * diag(e) * Xs', with the
+ * eigenvectors in w->Xs and the eigenvalues in ascending order in w->e. X is
+ * left as it is; w->work is overwritten, and free for the caller to use
+ * afterwards (at least 1 + 6n + 2n^2 entries). sz holds the LAPACK work-array
+ * sizes to pass, which w has room for. Returns LAPACK's info:
+ *   < 0: bad argument, > 0: no convergence (from the fallback too).
+ * Either way there is no eigendecomposition to project with, so the caller
+ * must fail. Prints nothing: it may run in a PSD thread. */
+blas_int SCS(sym_eig)(const scs_float *X, scs_int n, ScsPsdWork *w,
+                      const ScsPsdLapackSizes *sz) {
+  blas_int nb = (blas_int)n, nb_p1 = (blas_int)(n + 1), info = 0;
+  blas_int lwork = sz->lwork, liwork = sz->liwork;
+  scs_float sqrt2 = SQRTF(2.0);
+
+  /* Copy lower triangular part to full matrix buffer Xs, scale diagonals by
+   * sqrt(2) */
+  unpack_sd_lower(X, n, w->Xs);
+  BLAS(scal)(&nb, &sqrt2, w->Xs, &nb_p1);
+
+  /* syevd returns the eigenvectors in Xs (see EIGENDECOMPOSITION OF THE PSD
+   * BLOCKS) */
+  BLAS(syevd)("V", "L", &nb, w->Xs, &nb, w->e, w->work, &lwork, w->iwork,
+              &liwork, &info);
+  if (SCS(lapack_fall_back)(info)) {
+    /* syevd reported no convergence, as Apple Accelerate's did on a thetaG11
+     * iterate. syevd has overwritten Xs, so unpack again and retry with the
+     * QR-based syev, which also returns the eigenvectors in Xs. syev needs
+     * lwork >= 3n - 1, well below syevd's minimum of 1 + 6n + 2n^2, so the
+     * work array is large enough. */
+    unpack_sd_lower(X, n, w->Xs);
+    BLAS(scal)(&nb, &sqrt2, w->Xs, &nb_p1);
+    BLAS(syev)("V", "L", &nb, w->Xs, &nb, w->e, w->work, &lwork, &info);
+  }
+  return info;
 }
 #endif
 
@@ -2110,8 +2165,7 @@ static scs_int proj_semi_definite_cone(scs_float *X, const scs_int n,
   scs_int i;
   blas_int nb = (blas_int)n;
   blas_int nb_p1 = (blas_int)(n + 1);
-  blas_int info = 0, one_int = 1, ncols_z = 0;
-  blas_int lwork = sz->lwork, liwork = sz->liwork;
+  blas_int one_int = 1, ncols_z = 0;
   scs_float zero = 0., one = 1., sqrt2 = SQRTF(2.0), sqrt2_inv = 1.0 / sqrt2;
   scs_float sq_eig;
   scs_int first_idx = -1;
@@ -2141,29 +2195,9 @@ static scs_int proj_semi_definite_cone(scs_float *X, const scs_int n,
     }
   }
 
-  /* Copy lower triangular part to full matrix buffer Xs, scale diagonals by
-   * sqrt(2) */
-  unpack_sd_lower(X, n, w->Xs);
-  BLAS(scal)(&nb, &sqrt2, w->Xs, &nb_p1);
-
-  /* Solve Eigenproblem: Xs = Z * diag(e) * Z', with syevd, which returns the
-   * eigenvectors Z in Xs (see EIGENDECOMPOSITION OF THE PSD BLOCKS) */
-  BLAS(syevd)("V", "L", &nb, w->Xs, &nb, w->e, w->work, &lwork, w->iwork,
-              &liwork, &info);
-  if (psd_fall_back(info)) {
-    /* syevd reported no convergence, as Apple Accelerate's did on a thetaG11
-     * iterate. syevd has overwritten Xs, so unpack again and retry with the
-     * QR-based syev, which also returns the eigenvectors in Xs. syev needs
-     * lwork >= 3n - 1, well below syevd's minimum of 1 + 6n + 2n^2, so the
-     * work array is large enough. */
-    unpack_sd_lower(X, n, w->Xs);
-    BLAS(scal)(&nb, &sqrt2, w->Xs, &nb_p1);
-    BLAS(syev)("V", "L", &nb, w->Xs, &nb, w->e, w->work, &lwork, &info);
-  }
-  /* info < 0: bad argument. info > 0: no convergence (from the fallback too).
-   * Either way there is no eigendecomposition to project with, so fail (the
-   * caller reports it: this may run in a PSD thread, which must not print). */
-  if (info != 0)
+  /* The eigenvectors in Xs and the eigenvalues in e. On failure the caller
+   * reports it: this may run in a PSD thread, which must not print. */
+  if (SCS(sym_eig)(X, n, w, sz) != 0)
     return -1;
 
   /* Filter negative eigenvalues and scale eigenvectors */
@@ -2252,7 +2286,7 @@ static scs_int proj_complex_semi_definite_cone(scs_float *X, const scs_int n,
   BLASC(heevd)("V", "L", &nb, SCS_BLAS_COMPLEX_CAST(w->cXs), &nb, w->e,
                SCS_BLAS_COMPLEX_CAST(w->cwork), &lcwork, w->work, &lwork,
                w->iwork, &liwork, &info);
-  if (psd_fall_back(info)) {
+  if (SCS(lapack_fall_back)(info)) {
     /* heevd reported no convergence: unpack again and retry with heev, as
      * the real case retries with syev. heev needs lwork >= 2n - 1 complex
      * numbers and rwork >= 3n - 2, below heevd's minima of 2n + n^2 and

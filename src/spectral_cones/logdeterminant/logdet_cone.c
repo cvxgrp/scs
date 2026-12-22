@@ -24,9 +24,6 @@
 extern "C" {
 #endif
 
-void BLAS(syev)(const char *jobz, const char *uplo, blas_int *n, scs_float *a,
-                blas_int *lda, scs_float *w, scs_float *work, blas_int *lwork,
-                blas_int *info);
 void BLAS(syrk)(const char *uplo, const char *trans, const blas_int *n,
                 const blas_int *k, const scs_float *alpha, const scs_float *a,
                 const blas_int *lda, const scs_float *beta, scs_float *c,
@@ -66,36 +63,23 @@ scs_int SCS(proj_logdet_cone)(scs_float *tvX, scs_int n, ScsConeWork *c,
     scs_float sqrt2 = SQRTF(2.0);
     scs_float sqrt2_inv = 1.0 / sqrt2;
     scs_float *Xs = c->psd_tw->Xs;
-    scs_float *Z = c->psd_tw->Z;
+    scs_float *Z = c->psd_tw->work; /* for the result, n^2 entries */
     scs_float *e = c->psd_tw->e;
-    scs_float *work = c->psd_tw->work;
-    blas_int lwork = c->lwork_syev; /* see set_up_psd_work in cones.c */
-    blas_int info = 0;
+    blas_int info;
     scs_float sq_eig_pos;
     scs_float *current_log_proj;
     scs_int status;
     scs_float *evals_proj;
 
-    /* copy lower triangular matrix into full matrix */
-    for (i = 0; i < n; ++i) {
-      memcpy(&(Xs[i * (n + 1)]), &(X[i * n - ((i - 1) * i) / 2]),
-             (n - i) * sizeof(scs_float));
-    }
-
-    /* rescale diags by sqrt(2) */
-    BLAS(scal)(&nb, &sqrt2, Xs, &nb_plus_one);
-
     /*
-     * Eigendecomposition. On exit, the lower triangular part of Xs stores
+     * Eigendecomposition of sqrt(2) times the matrix. On exit, Xs stores
      * the eigenvectors. The vector e stores the eigenvalues in ascending
      * order (smallest eigenvalue first)
      */
-    BLAS(syev)("Vectors", "Lower", &nb, Xs, &nb, e, work, &lwork, &info);
-    /* info < 0: bad argument. info > 0: no convergence, so 'e' and 'Xs' hold
-     * partial results. Either way the eigendecomposition below it is built on
-     * is meaningless, so fail rather than return a bogus projection. */
+    info = SCS(sym_eig)(X, n, c->psd_tw, &c->spectral_lsz);
     if (info != 0) {
-      scs_printf("FATAL: LAPACK syev error in logdet cone, info = %li\n",
+      scs_printf("FATAL: LAPACK eigendecomposition error in logdet cone, "
+                 "info = %li\n",
                  (long)info);
       return -1;
     }

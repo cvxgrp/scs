@@ -6,6 +6,8 @@
 #include "util.h" /* just for timer */
 #include "util_spectral_cones.h"
 
+#include <string.h>
+
 /*
  * Spectral matrix cone projections, from "Projection onto Spectral Matrix
  * Cones" by Daniel Cederberg and Stephen Boyd, 2024.
@@ -30,6 +32,13 @@ void BLAS(gemm)(const char *transa, const char *transb, blas_int *m,
 void BLAS(scal)(const blas_int *n, const scs_float *sa, scs_float *sx,
                 const blas_int *incx);
 
+void BLAS(gesdd)(const char *jobz, const blas_int *m, const blas_int *n,
+                 scs_float *a, const blas_int *lda, scs_float *s, scs_float *u,
+                 const blas_int *ldu, scs_float *vt, const blas_int *ldvt,
+                 scs_float *work, const blas_int *lwork, blas_int *iwork,
+                 blas_int *info);
+
+/* fallback for when gesdd reports no convergence */
 void BLAS(gesvd)(const char *jobu, const char *jobvt, const blas_int *m,
                  const blas_int *n, scs_float *a, const blas_int *lda,
                  scs_float *s, scs_float *u, const blas_int *ldu, scs_float *vt,
@@ -40,7 +49,12 @@ void BLAS(gesvd)(const char *jobu, const char *jobvt, const blas_int *m,
 }
 #endif
 
-/* X is of size m x n, stored column major. It is assumed that m >= n. */
+/* X is of size m x n, stored column major. It is assumed that m >= n.
+ *
+ * The SVD is LAPACK's divide and conquer routine gesdd, where gesvd (QR
+ * iteration) was used before: with Accelerate on an Apple M4, solves with one
+ * cone of n = 100 and 150 took 0.56-0.62x as long, in the same iterations. It
+ * needs more memory, a work array of about 4n^2 entries. */
 scs_int SCS(proj_nuclear_cone)(scs_float *tX, scs_int m, scs_int n,
                                ScsConeWork *c) {
   scs_float *X;
@@ -60,7 +74,7 @@ scs_int SCS(proj_nuclear_cone)(scs_float *tX, scs_int m, scs_int n,
   scs_float beta;
 
   assert(m >= n);
-  X = tX + 1;
+  X = c->x_nuc;
   bm = m;
   bn = n;
 
@@ -73,10 +87,20 @@ scs_int SCS(proj_nuclear_cone)(scs_float *tX, scs_int m, scs_int n,
   lwork = c->lwork_nuc;
   info = 0;
 
-  BLAS(gesvd)("S", "A", &bm, &bn, X, &bm, s, u, &bm, vt, &bn, work, &lwork,
-              &info);
+  /* gesdd overwrites the matrix, so work on a copy: the fallback starts from
+   * tX again */
+  memcpy(X, tX + 1, (size_t)m * n * sizeof(*X));
+  BLAS(gesdd)("S", &bm, &bn, X, &bm, s, u, &bm, vt, &bn, work, &lwork,
+              c->iwork_nuc, &info);
+  if (SCS(lapack_fall_back)(info)) {
+    /* The work array is large enough for gesvd: see where lwork_nuc is set in
+     * cones.c */
+    memcpy(X, tX + 1, (size_t)m * n * sizeof(*X));
+    BLAS(gesvd)("S", "A", &bm, &bn, X, &bm, s, u, &bm, vt, &bn, work, &lwork,
+                &info);
+  }
   if (info != 0) {
-    scs_printf("WARN: LAPACK gesvd error in nuclear cone, info = %li\n",
+    scs_printf("WARN: LAPACK SVD error in nuclear cone, info = %li\n",
                (long)info);
     return -1;
   }

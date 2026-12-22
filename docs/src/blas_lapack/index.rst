@@ -123,6 +123,17 @@ shifted geometric mean). Compared with :code:`heevr`, :code:`heevd`:
 
 SDPLIB has no complex blocks.
 
+Spectral cones
+~~~~~~~~~~~~~~
+The matrix cones among the :ref:`spectral cones <spectral_cones>` use the same
+kind of routine: :code:`syevd` for the log-determinant and
+sum-of-largest-eigenvalues cones, and :code:`gesdd`, LAPACK's divide-and-conquer
+singular value decomposition, for the nuclear norm cone. Earlier versions used
+:code:`syev` and :code:`gesvd`. With Apple Accelerate, problems with one such
+cone of size 100 to 200 now solve in 0.3 to 0.6 of the time, in the same
+iterations. The work array of :code:`gesdd` has about :math:`4n^2` entries for a
+matrix of size :math:`m \times n`, :math:`m \geq n`.
+
 If LAPACK does not converge
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 When LAPACK reports that the eigendecomposition of a block did not converge,
@@ -134,7 +145,8 @@ not converge on one iterate of ``thetaG11`` (a block of size 801), and whose
 :code:`dsyevr` did not converge on the block of
 `issue #531 <https://github.com/cvxgrp/scs/issues/531>`_. If the QR-based
 routine fails as well, the solve stops with status ``failure`` and the message
-``error in project_cones``.
+``error in project_cones``. The spectral cones do the same, with :code:`gesvd`
+as the fallback of :code:`gesdd`.
 
 Very large blocks
 ~~~~~~~~~~~~~~~~~
