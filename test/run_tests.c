@@ -19,6 +19,7 @@
 #include "problems/small_qp.h"
 #include "problems/small_kkt_large_factor.h"
 #include "problems/test_aa_vetted.h"
+#include "problems/test_accum_by_atrans.h"
 #include "problems/test_dual_exp_cone.h"
 #include "problems/test_exp_cone.h"
 #include "problems/test_g_accuracy.h"
@@ -61,7 +62,7 @@ const char *const mu_skipped = "skipped";
  * as skipped, and main() checks that run + skipped == MU_TOTAL_TESTS. A build
  * that silently loses tests therefore fails instead of printing ALL TESTS
  * PASSED. Bump this when adding a test. */
-#define MU_TOTAL_TESTS 152
+#define MU_TOTAL_TESTS 153
 
 #define _SKIP(problem)                                                         \
   static const char *problem(void) { return mu_skipped; }
@@ -188,6 +189,7 @@ _SKIP(mpc_bug)
 
 static void all_tests(void) {
   mu_run_test(test_validation);
+  mu_run_test(test_accum_by_atrans);
   mu_run_test(degenerate);
   mu_run_test(dense_qp);
   mu_run_test(small_lp);
