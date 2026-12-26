@@ -9,7 +9,7 @@
  *   1. Empty matrix (n == 0) and all-empty columns preserve initial y.
  *   2. Exact integer/dyadic verification for every column length 0..17 plus
  *      33 and 64 (catches any dropped lane, wrong offset, reduction bug, or
- *      tail off-by-one across both 4-way scalar and 8-wide AVX2/FMA paths).
+ *      tail off-by-one in the 4-way unrolled and scalar tail paths).
  *   3. Large mixed-sign sparse matrix bounded-accuracy check against scalar
  *      reference accumulation (compatible with both double and SFLOAT).
  *   4. End-to-end solver convergence on a sparse QP with column lengths >= 16.
