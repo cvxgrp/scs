@@ -9,6 +9,9 @@
 #include "util.h"
 
 #include <string.h>
+#if !defined(SFLOAT) && defined(__AVX2__) && defined(__FMA__)
+#include <immintrin.h>
+#endif
 
 #define MIN_NORMALIZATION_FACTOR (1e-4)
 #define MAX_NORMALIZATION_FACTOR (1e4)
@@ -232,21 +235,57 @@ void SCS(accum_by_atrans)(const ScsMatrix *A, const scs_float *x,
      A in column compressed format
      parallelizes over columns (rows of A')
    */
-  scs_int p, j;
-  scs_int c1, c2;
-  scs_float yj;
+  scs_int j;
   scs_int n = A->n;
-  scs_int *Ap = A->p;
-  scs_int *Ai = A->i;
-  scs_float *Ax = A->x;
+  const scs_int *Ap = A->p;
+  const scs_int *Ai = A->i;
+  const scs_float *Ax = A->x;
 #ifdef _OPENMP
-#pragma omp parallel for private(p, c1, c2, yj)
+#pragma omp parallel for
 #endif
   for (j = 0; j < n; j++) {
-    yj = y[j];
-    c1 = Ap[j];
-    c2 = Ap[j + 1];
-    for (p = c1; p < c2; p++) {
+    scs_float yj = y[j];
+    scs_int p = Ap[j];
+    scs_int c2 = Ap[j + 1];
+    /* Break the serial floating-point accumulation dependency chain on
+     * columns with at least 8 nonzeros; short columns use the scalar loop
+     * directly with zero prologue/reduction overhead. */
+#if !defined(SFLOAT) && defined(__AVX2__) && defined(__FMA__)
+    if (c2 - p >= 8) {
+      __m256d acc0 = _mm256_setzero_pd();
+      __m256d acc1 = _mm256_setzero_pd();
+      scs_int c_end = c2 - 7;
+      for (; p < c_end; p += 8) {
+        __m256d av0 = _mm256_loadu_pd(Ax + p);
+        __m256d xv0 = _mm256_set_pd(x[Ai[p + 3]], x[Ai[p + 2]],
+                                    x[Ai[p + 1]], x[Ai[p]]);
+        __m256d av1 = _mm256_loadu_pd(Ax + p + 4);
+        __m256d xv1 = _mm256_set_pd(x[Ai[p + 7]], x[Ai[p + 6]],
+                                    x[Ai[p + 5]], x[Ai[p + 4]]);
+        acc0 = _mm256_fmadd_pd(av0, xv0, acc0);
+        acc1 = _mm256_fmadd_pd(av1, xv1, acc1);
+      }
+      __m256d acc = _mm256_add_pd(acc0, acc1);
+      __m128d lo = _mm256_castpd256_pd128(acc);
+      __m128d hi = _mm256_extractf128_pd(acc, 1);
+      __m128d s2 = _mm_add_pd(lo, hi);
+      __m128d sh = _mm_unpackhi_pd(s2, s2);
+      yj += _mm_cvtsd_f64(_mm_add_sd(s2, sh));
+    }
+#else
+    if (c2 - p >= 8) {
+      scs_float s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+      scs_int c_end = c2 - 3;
+      for (; p < c_end; p += 4) {
+        s0 += Ax[p] * x[Ai[p]];
+        s1 += Ax[p + 1] * x[Ai[p + 1]];
+        s2 += Ax[p + 2] * x[Ai[p + 2]];
+        s3 += Ax[p + 3] * x[Ai[p + 3]];
+      }
+      yj += (s0 + s1) + (s2 + s3);
+    }
+#endif
+    for (; p < c2; p++) {
       yj += Ax[p] * x[Ai[p]];
     }
     y[j] = yj;
