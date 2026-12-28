@@ -71,8 +71,7 @@ bounds, for the solvers that take them), and the same time limit: 300 s for QPs
 and LPs, 900 s for SDPs and 1800 s for the Mittelmann LPs. CPU solvers ran on 4
 cores of an AMD EPYC Zen 3 host; SCS with cuDSS and cuOpt on an NVIDIA A100
 80GB. SCS used MKL Pardiso in a 4-thread build (the PyPI wheel uses one
-thread). Clarabel, PIQP, HiGHS and SDPA were set to 4 threads; OR-Tools PDLP
-ran on one, its default.
+thread). Clarabel, PIQP, HiGHS, SDPA and OR-Tools PDLP were set to 4 threads.
 
 **Settings.** First-order solvers (SCS, OSQP, ProxQP, OR-Tools PDLP and
 cuOpt's PDLP) run at the target tolerance. Interior-point and simplex solvers
@@ -143,12 +142,13 @@ after a warm-up, including presolve, factorization and GPU transfer; SDPA's
 leaves out an error check that its Python interface makes after the solve. Each
 problem was run once.
 
-**Update, 27 December 2026.** An audit of the harness found that some solvers
+**Update, 28 December 2026.** An audit of the harness found that some solvers
 had been given variable bounds as general constraints, and that some answers
-had not been checked. Those solvers were run again and every answer was scored
-again. SCS's counts did not change; most of the other solvers' counts that
-changed went up. The campaign's README describes each fix, and its
-``tables/changes.csv`` has every count before and after.
+had not been checked. Those solvers were run again, OR-Tools PDLP now with 4
+threads instead of one, and every answer was scored again. SCS's counts did not
+change; most of the other solvers' counts that changed went up. The campaign's
+README describes each fix, and its ``tables/changes.csv`` has every count
+before and after.
 
 .. _bench_qp:
 
@@ -278,7 +278,7 @@ Of the solvers shown, SCS with cuDSS verifies the most of the largest quarter
 both (82). Over all 354, SCS with cuDSS again verifies the most (344), SCS on
 the CPU verifies as many as HiGHS (341), and HiGHS and SCS with cuDSS take
 about the same geometric mean time (5.3 s). The other first-order solvers,
-OR-Tools PDLP (313), cuOpt's PDLP (273) and OSQP (263), trail SCS (see the
+OR-Tools PDLP (310), cuOpt's PDLP (273) and OSQP (263), trail SCS (see the
 notes below). At :math:`10^{-6}`, SCS with cuDSS still verifies the most of the
 89 largest LPs (77), ahead of HiGHS (76).
 
@@ -351,14 +351,14 @@ notes below). At :math:`10^{-6}`, SCS with cuDSS still verifies the most of the
      - 66
      - 45.7
    * - PDLP (OR-Tools)
-     - 313
-     - 14.0
-     - 62
-     - 69.5
-     - 308
-     - 17.7
-     - 60
-     - 89.5
+     - 310
+     - 19.2
+     - 66
+     - 55.3
+     - 298
+     - 27.7
+     - 59
+     - 85.7
    * - cuOpt PDLP (GPU)
      - 273
      - 20.8
@@ -426,12 +426,12 @@ solvers shown.
    * - cuOpt PDLP (GPU)
      - 26
      - 83
+   * - PDLP (OR-Tools)
+     - 23
+     - 357
    * - Clarabel
      - 23
      - 578
-   * - PDLP (OR-Tools)
-     - 21
-     - 465
    * - OSQP
      - 17
      - 1146
@@ -474,8 +474,10 @@ At :math:`10^{-8}`, SCS certifies 27 of the 29 LPs with cuDSS, behind only
 HiGHS (28) of the solvers shown, and 26 on the CPU; it certifies 26 or more at
 every target. Clarabel, at its defaults throughout, certifies 27 at
 :math:`10^{-4}` and at :math:`10^{-6}`, but 4 of those certificates miss the
-:math:`10^{-7}` check. Every solver run on the four infeasible SDPs certifies
-all four, with its settings from the SDP set.
+:math:`10^{-7}` check. OR-Tools PDLP's 4 threads slow it down on problems this
+small: on one thread it certifies 26 at every target, not 19 (see the notes
+below). Every solver run on the four infeasible SDPs certifies all four, with
+its settings from the SDP set.
 
 .. figure:: ../files/bench/infeas_pair.png
    :width: 100 %
@@ -514,13 +516,6 @@ all four, with its settings from the SDP set.
      - 6.13
      - 26
      - 6.16
-   * - PDLP (OR-Tools)
-     - 26
-     - 18.88
-     - 26
-     - 18.77
-     - 26
-     - 18.18
    * - Clarabel
      - 27
      - 3.91
@@ -535,6 +530,13 @@ all four, with its settings from the SDP set.
      - 15.57
      - 21
      - 24.98
+   * - PDLP (OR-Tools)
+     - 19
+     - 62.31
+     - 19
+     - 62.15
+     - 19
+     - 60.09
    * - OSQP
      - 16
      - 72.06
@@ -743,10 +745,10 @@ targets, each set's solvers ordered as in the figure.
      - 46
    * - 
      - PDLP (OR-Tools)
-     - 62
-     - 70
-     - 59
-     - 84
+     - 66
+     - 55
+     - 58
+     - 82
    * - 
      - OSQP
      - 44
@@ -779,10 +781,10 @@ targets, each set's solvers ordered as in the figure.
      - 650
    * - 
      - PDLP (OR-Tools)
-     - 21
-     - 465
-     - 16
-     - 846
+     - 23
+     - 357
+     - 19
+     - 546
    * - 
      - HiGHS
      - 15
@@ -813,10 +815,13 @@ Notes on individual solvers
   here. Its barrier reports all 157 QPs optimal; all pass the check at
   :math:`10^{-4}`, and all but the QPLIB instance ``8547`` at :math:`10^{-5}`
   and :math:`10^{-6}`.
-* **PDLP (OR-Tools).** The same L2-norm rule applies, with a milder effect: at
-  a requested :math:`10^{-4}`, 19 of its 328 LP returns reported optimal fail
-  the :math:`10^{-3}` check, and at :math:`10^{-5}`, 16 of 322 fail the
-  :math:`10^{-4}` check. It ran on one thread.
+* **PDLP (OR-Tools).** The same L2-norm rule applies: at :math:`10^{-4}`, 18 of
+  the 324 LPs it reports optimal fail the check, and 6 of the 28 Mittelmann
+  LPs. Its 4 threads speed up large problems, but on these hosts they cost
+  about 0.3 ms per iteration, which slows down small ones. On one thread, its
+  default, it verifies 313 of the 354 LPs at :math:`10^{-4}` and 308 at
+  :math:`10^{-6}`, 21 of the Mittelmann LPs and 26 of the infeasible LPs,
+  against 310, 298, 23 and 19 here.
 * **HiGHS.** At :math:`10^{-4}` its QP solver, an active-set method, fails at
   the time limit on 24 of the 157 QPs and stops with an error or crashes on 19,
   and 11 of the solutions it reports optimal fail the check. Its LP simplex is
