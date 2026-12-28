@@ -171,13 +171,14 @@ of <a class="reference internal" href="algorithm/index.html#infeasibility"><span
 <section id="performance">
 <h1>Performance<a class="headerlink" href="#performance" title="Link to this heading"></a></h1>
 <p>SCS is built for large problems. At its default tolerance of <span class="math notranslate nohighlight">\(10^{-4}\)</span>,
-SCS verifies 39 of the 40 largest QPs (Maros-Meszaros and QPLIB), 27 of Hans
-Mittelmann’s 37 large LPs and, with the cuDSS GPU backend, 85 of the 89 largest
-LPs (Kennington and MIPLIB 2017 relaxations). Each count is the highest
-of the solvers on the <a class="reference internal" href="benchmarks/index.html#benchmarks"><span class="std std-ref">benchmarks page</span></a>, and SCS with cuDSS
-also has the lowest geometric mean time on the largest LPs. Every solution,
-from every solver, is checked independently against the problem data; the page
-gives the test sets, methodology and raw data.</p>
+SCS with the cuDSS GPU backend verifies 85 of the 89 largest LPs (Kennington
+and MIPLIB 2017 relaxations), more than any other solver on the
+<a class="reference internal" href="benchmarks/index.html#benchmarks"><span class="std std-ref">benchmarks page</span></a>, with the lowest geometric mean time. Of the
+same solvers, SCS also verifies the most of Hans Mittelmann’s 37 large LPs (27),
+and on the 40 largest QPs (Maros-Meszaros and QPLIB) only cuOpt’s GPU barrier
+verifies more (40, against 39 for SCS). Every solution, from every solver, is
+checked independently against the problem data; the page gives the test sets,
+methodology and raw data.</p>
 <figure class="align-center" id="id1">
 <a class="reference internal image-reference" href="_images/landing_grid.png"><img alt="Performance profiles, verified solves and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set" src="_images/landing_grid.png" style="width: 100%;" />
 </a>
