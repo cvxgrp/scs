@@ -12,36 +12,35 @@ returned solution, SCS's included, independently against the problem data. The
 raw results, the configuration and the scripts behind every figure and table
 are in `bodono/solver_benchmarks_results
 <https://github.com/bodono/solver_benchmarks_results>`_ (campaign
-``scs340_2026-12``), so every number here can be regenerated.
+``scs340_2026-12_corrected``), so every number here can be regenerated.
 
-Highlights, at SCS's default tolerance of :math:`10^{-4}`:
+Highlights among the solvers shown, at SCS's default tolerance of
+:math:`10^{-4}`:
 
-* **Most verified solves on the largest problems.** With the cuDSS GPU
-  backend, SCS verifies 39 of the 40 largest QPs and 85 of the 89 largest LPs,
-  more than any other solver here, and has the lowest geometric mean solve
-  time on the largest LPs.
-* **Large LPs.** On Hans Mittelmann's 37 large, hard LPs (up to 126 million
-  nonzeros), SCS verifies 27 on both backends, more than any other solver, and
-  still the most at the tighter :math:`10^{-5}` target (25 on both).
-* **Ahead of the other first-order solvers.** On every QP and LP set each of
-  them ran, both SCS backends verify more problems than OSQP, ProxQP and
-  OR-Tools PDLP, in less time. On the LP sets SCS also verifies more than
-  cuOpt's GPU PDLP, in less time except on the Mittelmann set.
-* **Ahead of interior-point and simplex solvers on large LPs.** On the CPU, SCS
-  verifies more of the largest LPs and of the Mittelmann LPs than Clarabel,
-  PIQP or HiGHS, in less time; over all 354 LPs, SCS with cuDSS verifies the
-  most (344).
-* **Semidefinite programs.** SCS verifies more of the 94 SDPs than any other
-  solver shown: 87 on the CPU and 83 with cuDSS. On the 31 large sparse
-  relaxations, SCS verifies 29 on both backends and SDPA verifies 30.
-* **Infeasibility.** On the 29 infeasible Netlib LPs at a target of
-  :math:`10^{-8}`, SCS certifies 27 with cuDSS and 26 on the CPU, more than any
-  other solver at that tolerance, and 26 or more at every target from
-  :math:`10^{-4}` to :math:`10^{-8}`.
+* **Best on the largest LPs.** With the cuDSS GPU backend, SCS verifies 85 of
+  the 89 largest LPs, more than any other solver, with the lowest geometric
+  mean solve time. SCS on the CPU is second in both (82).
+* **Large, hard LPs.** On Hans Mittelmann's 37 LPs (up to 126 million
+  nonzeros), SCS verifies 27 on both backends, more than any other solver.
+* **Large QPs.** SCS verifies 39 of the 40 largest QPs on both backends. Only
+  cuOpt's GPU barrier verifies more (40), and SCS on the CPU verifies the most
+  of the CPU solvers, in the least time.
+* **Ahead of the other first-order solvers.** On the QP, LP and Mittelmann
+  sets, both SCS backends verify more problems than OSQP, ProxQP and OR-Tools
+  PDLP, in less time. On the LP sets SCS also verifies more than cuOpt's GPU
+  PDLP, in less time except on the Mittelmann set.
+* **Ahead of Clarabel, PIQP and HiGHS on large LPs.** On the CPU, SCS verifies
+  more of the largest LPs and of the Mittelmann LPs than any of the three, in
+  less time; over all 354 LPs, SCS with cuDSS verifies the most (344).
+* **Semidefinite programs.** SCS on the CPU verifies 87 of the 94 SDPs, level
+  with SDPA (the faster of the two) and well ahead of Clarabel (72) and CVXOPT
+  (67).
+* **Infeasibility.** SCS certifies at least 26 of the 29 infeasible Netlib LPs
+  at every target from :math:`10^{-4}` to :math:`10^{-8}`. At :math:`10^{-8}`
+  it certifies 27 with cuDSS, behind only HiGHS (28).
 
-Over all 157 QPs, most of them small, the interior-point solvers, cuOpt's GPU
-barrier among them, verify as many problems as SCS or a few more: cuOpt's
-barrier 154, PIQP 152 and Clarabel 152, against 152 for SCS on both backends.
+Over all 157 QPs, most of them small, SCS verifies 152 on both backends, as
+many as Clarabel; cuOpt's GPU barrier verifies all 157 and PIQP 151.
 
 .. _bench_headline:
 
@@ -67,11 +66,13 @@ below it.
 Methodology
 -----------
 
-Every solver gets the same problem, in its native form, and the same time
-limit: 300 s for QPs and LPs, 900 s for SDPs and 1800 s for the Mittelmann
-LPs. CPU solvers ran on 4 cores of an AMD EPYC Zen 3 host; SCS with cuDSS and
-cuOpt on an NVIDIA A100 80GB. SCS used MKL Pardiso in a 4-thread build (the
-PyPI wheel uses one thread).
+Every solver gets the same problem, in its native form (variable bounds as
+bounds, for the solvers that take them), and the same time limit: 300 s for QPs
+and LPs, 900 s for SDPs and 1800 s for the Mittelmann LPs. CPU solvers ran on 4
+cores of an AMD EPYC Zen 3 host; SCS with cuDSS and cuOpt on an NVIDIA A100
+80GB. SCS used MKL Pardiso in a 4-thread build (the PyPI wheel uses one
+thread). Clarabel, PIQP, HiGHS and SDPA were set to 4 threads; OR-Tools PDLP
+ran on one, its default.
 
 **Settings.** First-order solvers (SCS, OSQP, ProxQP, OR-Tools PDLP and
 cuOpt's PDLP) run at the target tolerance. Interior-point and simplex solvers
@@ -138,8 +139,16 @@ limit; everything else is a failure, whatever its cause.
 **Scoring.** Solvers are ranked by verified solves, then by shifted geometric
 mean time (shift 10 s, as in Hans Mittelmann's benchmarks; each failure
 charged three times the limit). Time is the solver call's wall-clock time
-after a warm-up, including presolve, factorization and GPU transfer. Each
+after a warm-up, including presolve, factorization and GPU transfer; SDPA's
+leaves out an error check that its Python interface makes after the solve. Each
 problem was run once.
+
+**Update, 27 December 2026.** An audit of the harness found that some solvers
+had been given variable bounds as general constraints, and that some answers
+had not been checked. Those solvers were run again and every answer was scored
+again. SCS's counts did not change; most of the other solvers' counts that
+changed went up. The campaign's README describes each fix, and its
+``tables/changes.csv`` has every count before and after.
 
 .. _bench_qp:
 
@@ -149,11 +158,12 @@ Quadratic programs
 157 problems: Maros-Meszaros (138) and the convex continuous QPLIB instances
 (19), each QPLIB instance posed as qplib.zib.de poses it. At :math:`10^{-4}`,
 SCS verifies 39 of the 40 largest on both backends (the top row of the headline
-figure), more than any other solver. Over all 157, most of them small, SCS
-verifies 152 on both backends, against 154 for cuOpt's barrier and 152 for
-PIQP and Clarabel. Both SCS backends verify more QPs than the other
-first-order solvers, OSQP and ProxQP, in less time, over all problems and on
-the largest quarter.
+figure); cuOpt's GPU barrier verifies all 40, and no other solver shown more
+than 37.
+Over all 157, most of them small, SCS verifies 152 on both backends, cuOpt's
+barrier 157, Clarabel 152 and PIQP 151. Both SCS backends verify more QPs than
+the other first-order solvers, OSQP and ProxQP, in less time, over all problems
+and on the largest quarter.
 
 .. figure:: ../files/bench/qp_1e-4_pair.png
    :width: 100 %
@@ -161,9 +171,9 @@ the largest quarter.
    :alt: Performance profile, verified solves and geometric mean solve times on the 157 QPs at a target of 1e-4
 
 At the tighter :math:`10^{-6}` target, SCS verifies 35 of the 40 largest QPs on
-both backends, against 38 for cuOpt's barrier and 36 for PIQP and Clarabel, and
-stays well ahead of OSQP and ProxQP. Over all 157, cuOpt's barrier verifies
-153, PIQP 152, Clarabel 151 and SCS 148 on both backends.
+both backends, as many as PIQP and Clarabel, against 39 for cuOpt's barrier,
+and stays well ahead of OSQP and ProxQP. Over all 157, cuOpt's barrier verifies
+156, PIQP 151, Clarabel 150 and SCS 148 on both backends.
 
 .. figure:: ../files/bench/qp_1e-6_pair_largest.png
    :width: 100 %
@@ -184,32 +194,23 @@ stays well ahead of OSQP and ProxQP. Over all 157, cuOpt's barrier verifies
      - solved 1e-6 (largest)
      - gm 1e-6 (largest)
    * - cuOpt barrier (GPU)
-     - 154
-     - 1.3
-     - 38
-     - 3.6
-     - 153
-     - 1.6
-     - 38
-     - 3.6
-   * - PIQP
-     - 152
-     - 2.8
-     - 36
-     - 13.0
-     - 152
-     - 2.8
-     - 36
-     - 13.0
+     - 157
+     - 0.5
+     - 40
+     - 1.8
+     - 156
+     - 0.8
+     - 39
+     - 3.0
    * - Clarabel
      - 152
      - 3.0
      - 37
      - 11.5
-     - 151
-     - 3.3
-     - 36
-     - 13.8
+     - 150
+     - 3.5
+     - 35
+     - 15.0
    * - SCS (CPU, MKL Pardiso)
      - 152
      - 3.5
@@ -228,6 +229,15 @@ stays well ahead of OSQP and ProxQP. Over all 157, cuOpt's barrier verifies
      - 6.1
      - 35
      - 14.2
+   * - PIQP
+     - 151
+     - 2.9
+     - 35
+     - 13.7
+     - 151
+     - 2.9
+     - 35
+     - 13.7
    * - OSQP
      - 140
      - 9.7
@@ -238,23 +248,23 @@ stays well ahead of OSQP and ProxQP. Over all 157, cuOpt's barrier verifies
      - 31
      - 41.9
    * - ProxQP
+     - 122
+     - 24.5
+     - 16
+     - 202.0
      - 116
-     - 30.0
-     - 17
-     - 181.8
-     - 113
-     - 33.1
+     - 30.5
      - 15
-     - 224.1
+     - 231.1
    * - HiGHS
-     - 105
-     - 50.6
-     - 12
-     - 363.4
-     - 87
-     - 79.0
-     - 8
-     - 459.3
+     - 103
+     - 52.0
+     - 14
+     - 295.0
+     - 85
+     - 81.1
+     - 9
+     - 383.7
 
 .. _bench_lp:
 
@@ -263,14 +273,14 @@ Linear programs
 
 354 problems: Netlib (93), Kennington (16) and the root LP relaxations of the
 245 MIPLIB 2017 benchmark instances on either published list (v1 or v2).
-On the largest quarter (89), SCS with cuDSS verifies the most problems (85)
-and has the lowest geometric mean time, and SCS on the CPU is second in both
-(82). Over all 354, SCS with cuDSS again verifies the most (344), SCS on the
-CPU verifies as many as HiGHS (341), and HiGHS and SCS with cuDSS take about
-the same geometric mean time (5.28 s and 5.33 s). The other first-order
-solvers, OR-Tools PDLP, OSQP and cuOpt's PDLP, trail SCS by a wide margin (see
-the notes below). At :math:`10^{-6}`, SCS with cuDSS still verifies the most
-of the 89 largest LPs (77), ahead of HiGHS (76).
+Of the solvers shown, SCS with cuDSS verifies the most of the largest quarter
+(85 of 89) in the lowest geometric mean time, and SCS on the CPU is second in
+both (82). Over all 354, SCS with cuDSS again verifies the most (344), SCS on
+the CPU verifies as many as HiGHS (341), and HiGHS and SCS with cuDSS take
+about the same geometric mean time (5.3 s). The other first-order solvers,
+OR-Tools PDLP (313), cuOpt's PDLP (273) and OSQP (263), trail SCS (see the
+notes below). At :math:`10^{-6}`, SCS with cuDSS still verifies the most of the
+89 largest LPs (77), ahead of HiGHS (76).
 
 .. figure:: ../files/bench/lp_1e-4_pair.png
    :width: 100 %
@@ -308,11 +318,11 @@ of the 89 largest LPs (77), ahead of HiGHS (76).
      - 341
      - 5.3
      - 76
-     - 32.4
+     - 32.9
      - 341
      - 5.3
      - 76
-     - 32.4
+     - 32.9
    * - SCS (CPU, MKL Pardiso)
      - 341
      - 6.3
@@ -323,32 +333,41 @@ of the 89 largest LPs (77), ahead of HiGHS (76).
      - 75
      - 46.8
    * - Clarabel
-     - 335
-     - 8.7
-     - 73
-     - 62.4
-     - 329
-     - 10.1
+     - 336
+     - 8.5
+     - 74
+     - 59.3
+     - 330
+     - 9.9
      - 72
      - 64.6
    * - PIQP
-     - 322
-     - 8.5
-     - 61
-     - 56.2
-     - 315
-     - 9.9
-     - 58
-     - 62.7
+     - 328
+     - 7.6
+     - 67
+     - 43.8
+     - 321
+     - 9.1
+     - 66
+     - 45.7
    * - PDLP (OR-Tools)
-     - 285
-     - 25.7
-     - 45
-     - 156.6
-     - 266
-     - 38.8
-     - 40
-     - 224.5
+     - 313
+     - 14.0
+     - 62
+     - 69.5
+     - 308
+     - 17.7
+     - 60
+     - 89.5
+   * - cuOpt PDLP (GPU)
+     - 273
+     - 20.8
+     - 58
+     - 48.0
+     - 282
+     - 18.6
+     - 56
+     - 56.4
    * - OSQP
      - 263
      - 41.9
@@ -358,15 +377,6 @@ of the 89 largest LPs (77), ahead of HiGHS (76).
      - 128.8
      - 20
      - 469.9
-   * - cuOpt PDLP (GPU)
-     - 212
-     - 55.5
-     - 47
-     - 89.4
-     - 239
-     - 38.6
-     - 51
-     - 75.3
 
 .. _bench_lpbig:
 
@@ -381,17 +391,19 @@ GPU solvers). The simplex and interior-point codes time out here more often
 than in Mittelmann's own tables, which allow hours per instance; the point of
 this set is the size of the problems, not a re-run of his benchmark.
 
-SCS verifies 27 of the 37 on both backends, more than any other solver, and
-with cuDSS its geometric mean time is about a quarter of that of Clarabel, the
-best of the interior-point solvers.
+SCS verifies 27 of the 37 on both backends, more than any other solver shown.
+With cuDSS its geometric mean time is about a third of that of Clarabel, the
+best of the interior-point solvers shown; cuOpt's PDLP verifies 26 in less
+time.
 
 .. figure:: ../files/bench/lpbig_1e-4_pair.png
    :width: 100 %
    :align: center
    :alt: Performance profile, verified solves and geometric mean solve times on the 37 Mittelmann LPs at a target of 1e-4
 
-At the tighter :math:`10^{-5}` target, SCS still verifies the most, 25 of the
-37 on both backends.
+At the tighter :math:`10^{-5}` target, SCS verifies 25 of the 37 on both
+backends, level with cuOpt's PDLP, which is faster, and ahead of the other
+solvers shown.
 
 .. figure:: ../files/bench/lpbig_1e-5_pair.png
    :width: 100 %
@@ -412,14 +424,14 @@ At the tighter :math:`10^{-5}` target, SCS still verifies the most, 25 of the
      - 27
      - 228
    * - cuOpt PDLP (GPU)
-     - 24
-     - 123
+     - 26
+     - 83
    * - Clarabel
-     - 21
-     - 743
+     - 23
+     - 578
    * - PDLP (OR-Tools)
-     - 18
-     - 739
+     - 21
+     - 465
    * - OSQP
      - 17
      - 1146
@@ -427,16 +439,13 @@ At the tighter :math:`10^{-5}` target, SCS still verifies the most, 25 of the
      - 15
      - 1697
    * - PIQP
-     - 12
-     - 1384
+     - 13
+     - 1259
 
 Every failure counts, including running out of memory (Clarabel on
 ``L1_sixm1000obs``; SCS with cuDSS on ``thk_48`` and ``L1_sixm1000obs``),
 OR-Tools PDLP's 2 GB model limit (``Dual2_5000``, ``dlr2``), solver errors and
-worker crashes. On ``Dual2_5000`` and ``dlr2``, the two largest files,
-reading the file counted against the clock, so solvers still running there were
-stopped 3 to 8 minutes early; only cuOpt's PDLP solved one of them
-(``Dual2_5000``).
+worker crashes.
 
 .. _bench_infeasible:
 
@@ -456,18 +465,17 @@ infeasibility detection included, at targets of :math:`10^{-4}`,
 :math:`10^{-6}` and :math:`10^{-8}`, with its certificate tolerance at the
 tighter of the target and its default. A solve counts only if the solver
 returns a certificate (a Farkas ray) that passes the independent check at ten
-times the target (:math:`10^{-3}`, :math:`10^{-5}` and :math:`10^{-7}`); a
-verified certificate of either kind counts (``cplex1`` and ``mondou2`` are
-both primal and dual infeasible). The first table gives all three targets,
-with the solvers ordered as in the figure.
+times the target (:math:`10^{-3}`, :math:`10^{-5}` and :math:`10^{-7}`). All 29
+LPs are primal infeasible; ``cplex1`` is dual infeasible too, so either
+certificate counts there. The first table gives all three targets, with the
+solvers ordered as in the figure.
 
-At :math:`10^{-8}`, SCS certifies 27 of the 29 LPs with cuDSS and 26 on the
-CPU, more than any other solver at that tolerance, and it certifies 26 or more
-at every target. Clarabel, at its defaults throughout, certifies 27 at
+At :math:`10^{-8}`, SCS certifies 27 of the 29 LPs with cuDSS, behind only
+HiGHS (28) of the solvers shown, and 26 on the CPU; it certifies 26 or more at
+every target. Clarabel, at its defaults throughout, certifies 27 at
 :math:`10^{-4}` and at :math:`10^{-6}`, but 4 of those certificates miss the
-:math:`10^{-7}` check; HiGHS's :math:`10^{-8}` run ends in a solver error on
-``klein1`` and ``klein3``. Every solver run on the four infeasible SDPs
-certifies all four, with its settings from the SDP set.
+:math:`10^{-7}` check. Every solver run on the four infeasible SDPs certifies
+all four, with its settings from the SDP set.
 
 .. figure:: ../files/bench/infeas_pair.png
    :width: 100 %
@@ -485,48 +493,48 @@ certifies all four, with its settings from the SDP set.
      - gm 1e-6
      - certified 1e-8
      - gm 1e-8
+   * - HiGHS
+     - 28
+     - 1.73
+     - 28
+     - 1.73
+     - 28
+     - 1.72
    * - SCS (GPU, cuDSS)
      - 27
      - 5.26
      - 26
-     - 6.28
+     - 6.26
      - 27
      - 5.45
    * - SCS (CPU, MKL Pardiso)
      - 26
-     - 6.15
-     - 26
      - 6.14
      - 26
      - 6.13
-   * - HiGHS
-     - 25
-     - 9.10
-     - 25
-     - 9.10
-     - 24
-     - 12.96
+     - 26
+     - 6.16
    * - PDLP (OR-Tools)
-     - 24
-     - 30.51
-     - 24
-     - 30.57
-     - 24
-     - 30.83
+     - 26
+     - 18.88
+     - 26
+     - 18.77
+     - 26
+     - 18.18
    * - Clarabel
      - 27
-     - 3.92
+     - 3.91
      - 27
-     - 3.92
+     - 3.91
      - 23
-     - 15.92
+     - 15.91
    * - PIQP
-     - 27
-     - 3.77
      - 24
-     - 12.00
-     - 18
-     - 45.71
+     - 11.88
+     - 23
+     - 15.57
+     - 21
+     - 24.98
    * - OSQP
      - 16
      - 72.06
@@ -542,12 +550,12 @@ certifies all four, with its settings from the SDP set.
    * - Solver
      - certified
      - gm time
+   * - SDPA
+     - 4
+     - 0.01
    * - SCS (CPU, MKL Pardiso)
      - 4
      - 0.01
-   * - SDPA
-     - 4
-     - 0.02
    * - SCS (GPU, cuDSS)
      - 4
      - 0.03
@@ -564,19 +572,19 @@ Semidefinite programs
 ---------------------
 
 94 problems: the 88 feasible SDPLIB instances and the 6 Mittelmann SDPs. At
-:math:`10^{-4}`, both SCS backends verify more of them than any other solver
-shown. On the 31 large sparse combinatorial relaxations (``theta``, ``mcp``,
-``maxG``, ``qpG``, ``equalG`` and the Mittelmann ``G40mc``), SCS verifies 29 on
-both backends, SDPA 30, CVXOPT 20 and Clarabel 19; Clarabel fails on the rest
-at the memory or time limit, CVXOPT at the time limit or its ``INT_MAX``
-array-size limit. SCS on the CPU fails on 7 of the 94: the badly conditioned
-``control2`` and ``gpp500-2``, ``biggs``, ``ss30``, ``trto3``, and the two
-largest max-cut relaxations, ``maxG55`` and ``maxG60`` (PSD blocks of order
-5000 and 7000); SDPA solves ``maxG55`` but not ``maxG60`` within the limit. At
-the tighter :math:`10^{-6}` target, Clarabel verifies 69 of the 94, CVXOPT 67,
-SCS 65 with cuDSS and 62 on the CPU, and SDPA 60. The GPU backend does not help
-on SDPs: the time goes into the eigendecompositions of the cone projection, not
-the linear system.
+:math:`10^{-4}`, SCS on the CPU and SDPA each verify 87, more than any other
+solver shown, SDPA in less time; SCS with cuDSS verifies 83. On the 31 sparse
+combinatorial relaxations (``theta``, ``mcp``, ``maxG``, ``qpG``, ``equalG``
+and the Mittelmann ``G40mc``), SCS verifies 29 on both backends, SDPA 30,
+CVXOPT 20 and Clarabel 19; Clarabel fails on the rest at the memory or time
+limit, CVXOPT at the time limit or its ``INT_MAX`` array-size limit. SCS on the
+CPU fails on 7 of the 94: the badly conditioned ``control2`` and ``gpp500-2``,
+``biggs``, ``ss30``, ``trto3``, and the two largest max-cut relaxations,
+``maxG55`` and ``maxG60`` (PSD blocks of order 5000 and 7000); SDPA solves
+``maxG55`` but not ``maxG60`` within the limit. At the tighter :math:`10^{-6}`
+target, SDPA verifies 70 of the 94, Clarabel 69, CVXOPT 67 and SCS 65 with
+cuDSS and 62 on the CPU. The GPU backend does not help on SDPs: the time goes
+into the eigendecompositions of the cone projection, not the linear system.
 
 .. figure:: ../files/bench/sdp_1e-4_pair.png
    :width: 100 %
@@ -592,6 +600,11 @@ the linear system.
      - gm 1e-4
      - solved 1e-4 (largest)
      - gm 1e-4 (largest)
+   * - SDPA
+     - 87
+     - 10.4
+     - 23
+     - 9.5
    * - SCS (CPU, MKL Pardiso)
      - 87
      - 52.0
@@ -603,8 +616,8 @@ the linear system.
      - 19
      - 332.1
    * - Clarabel
-     - 71
-     - 61.9
+     - 72
+     - 57.8
      - 12
      - 288.1
    * - CVXOPT
@@ -612,11 +625,6 @@ the linear system.
      - 101.8
      - 19
      - 116.9
-   * - SDPA
-     - 61
-     - 93.2
-     - 15
-     - 144.0
 
 .. _bench_sens:
 
@@ -633,13 +641,11 @@ only the tighter check changes their counts.
    :align: center
    :alt: Performance profiles, verified solves and geometric mean solve times on the largest QPs, the largest LPs and the Mittelmann LP set at a target of 1e-5
 
-SCS with cuDSS keeps the most verified solves and the lowest geometric mean
-time on the largest LPs, and both SCS backends keep the most verified solves on
-the Mittelmann set, where their margin over the PDLP solvers widens. On the
-largest QPs both SCS backends and cuOpt's barrier verify 38 of the 40. On the
-89 largest LPs, cuOpt's PDLP goes from 47 verified at :math:`10^{-4}` to 52 at
-:math:`10^{-5}`. The table gives both targets, each set's solvers ordered as in
-the figure.
+Of the solvers shown, SCS with cuDSS keeps the most verified solves and the
+lowest geometric mean time on the largest LPs. On the Mittelmann set both SCS
+backends and cuOpt's PDLP verify 25, and on the largest QPs both SCS backends
+verify 38 of the 40, against 39 for cuOpt's barrier. The table gives both
+targets, each set's solvers ordered as in the figure.
 
 .. list-table:: Verified solves and shifted geometric mean time (s) at the 1e-4 and 1e-5 targets
    :header-rows: 1
@@ -653,10 +659,10 @@ the figure.
      - time 1e-5
    * - Maros-Meszaros and QPLIB QPs, largest quartile (40)
      - cuOpt barrier (GPU)
-     - 38
-     - 4
-     - 38
-     - 4
+     - 40
+     - 2
+     - 39
+     - 3
    * - 
      - SCS (GPU, cuDSS)
      - 39
@@ -672,15 +678,15 @@ the figure.
    * - 
      - Clarabel
      - 37
-     - 12
+     - 11
      - 37
-     - 12
+     - 11
    * - 
      - PIQP
-     - 36
-     - 13
-     - 36
-     - 13
+     - 35
+     - 14
+     - 35
+     - 14
    * - 
      - OSQP
      - 31
@@ -689,16 +695,16 @@ the figure.
      - 37
    * - 
      - ProxQP
-     - 17
-     - 182
-     - 17
-     - 185
+     - 16
+     - 202
+     - 16
+     - 202
    * - 
      - HiGHS
-     - 12
-     - 363
-     - 9
-     - 412
+     - 14
+     - 295
+     - 11
+     - 335
    * - Kennington and MIPLIB-relaxation LPs, largest quartile (89)
      - SCS (GPU, cuDSS)
      - 85
@@ -714,33 +720,33 @@ the figure.
    * - 
      - HiGHS
      - 76
-     - 32
+     - 33
      - 76
-     - 32
+     - 33
    * - 
      - Clarabel
-     - 73
-     - 62
+     - 74
+     - 59
      - 73
      - 62
    * - 
      - PIQP
-     - 61
-     - 56
-     - 60
-     - 58
+     - 67
+     - 44
+     - 67
+     - 44
    * - 
      - cuOpt PDLP (GPU)
-     - 47
-     - 89
-     - 52
-     - 68
+     - 58
+     - 48
+     - 59
+     - 46
    * - 
      - PDLP (OR-Tools)
-     - 45
-     - 157
-     - 39
-     - 213
+     - 62
+     - 70
+     - 59
+     - 84
    * - 
      - OSQP
      - 44
@@ -748,6 +754,12 @@ the figure.
      - 33
      - 346
    * - Mittelmann LP set (37)
+     - cuOpt PDLP (GPU)
+     - 26
+     - 83
+     - 25
+     - 104
+   * - 
      - SCS (GPU, cuDSS)
      - 27
      - 178
@@ -760,29 +772,23 @@ the figure.
      - 25
      - 336
    * - 
-     - cuOpt PDLP (GPU)
-     - 24
-     - 123
-     - 21
-     - 202
-   * - 
      - Clarabel
+     - 23
+     - 578
+     - 22
+     - 650
+   * - 
+     - PDLP (OR-Tools)
      - 21
-     - 743
-     - 21
-     - 743
+     - 465
+     - 16
+     - 846
    * - 
      - HiGHS
      - 15
      - 1697
      - 15
      - 1697
-   * - 
-     - PDLP (OR-Tools)
-     - 18
-     - 739
-     - 14
-     - 1207
    * - 
      - OSQP
      - 17
@@ -791,29 +797,30 @@ the figure.
      - 1673
    * - 
      - PIQP
-     - 12
-     - 1384
-     - 12
-     - 1384
+     - 13
+     - 1259
+     - 13
+     - 1259
 
 Notes on individual solvers
 ---------------------------
 
-* **cuOpt.** Its default ``method``, concurrent, races several methods on an
-  LP, so a single method is forced: PDLP on the LP and Mittelmann sets, and
-  barrier on the QPs, since its PDLP does not handle QPs. At :math:`10^{-4}`
-  its PDLP reports 349 of the 354 LPs optimal, of which 137 fail the check,
-  and 36 of the 37 Mittelmann LPs, of which 12 fail. Like OR-Tools PDLP, it
-  stops on a relative L2-norm rule, which can leave larger residuals in the
-  infinity norm used here. Its barrier reports 155 of the 157 QPs optimal at
-  :math:`10^{-4}`, of which the check rejects 1; it stops with a numerical
-  error on the QPLIB instance ``9002`` and reaches the time limit on ``9008``.
+* **cuOpt.** Its default ``method`` races several methods on an LP, so a single
+  one is forced (see the settings above). At :math:`10^{-4}` its PDLP reports
+  349 of the 354 LPs optimal, of which 76 fail the check, and 36 of the 37
+  Mittelmann LPs, of which 10 fail. Like OR-Tools PDLP, it stops on a relative
+  L2-norm rule, which can leave larger residuals in the infinity norm used
+  here. Its barrier reports all 157 QPs optimal; all pass the check at
+  :math:`10^{-4}`, and all but the QPLIB instance ``8547`` at :math:`10^{-5}`
+  and :math:`10^{-6}`.
 * **PDLP (OR-Tools).** The same L2-norm rule applies, with a milder effect: at
-  a requested :math:`10^{-4}`, 28 of its 311 LP returns reported optimal fail
-  the :math:`10^{-3}` check, and at :math:`10^{-5}`, 33 of 298 fail the
-  :math:`10^{-4}` check.
-* **HiGHS.** Its QP solver, an active-set method, is slow on the larger QPs;
-  its LP simplex is about as fast as SCS with cuDSS over the full LP set.
+  a requested :math:`10^{-4}`, 19 of its 328 LP returns reported optimal fail
+  the :math:`10^{-3}` check, and at :math:`10^{-5}`, 16 of 322 fail the
+  :math:`10^{-4}` check. It ran on one thread.
+* **HiGHS.** At :math:`10^{-4}` its QP solver, an active-set method, fails at
+  the time limit on 24 of the 157 QPs and stops with an error or crashes on 19,
+  and 11 of the solutions it reports optimal fail the check. Its LP simplex is
+  about as fast as SCS with cuDSS over the full LP set.
 * **ProxQP.** Run with its default dense/sparse backend selection; it times
   out on many of the larger problems.
 * **Clarabel.** Each SDPLIB instance with a PSD block of order 500 or more
@@ -823,6 +830,6 @@ Notes on individual solvers
   run on them again (they count as failures); its worker aborted on
   ``maxG60``.
 * **PIQP.** Its defaults include an iteration limit of 250; its worker crashed
-  on the QPLIB instance ``9008``.
+  on the QPLIB instance ``9008`` and on 6 of the Mittelmann LPs.
 * **SDPA and CVXOPT.** Neither takes a time limit, so the harness stops a solve
   that runs past it.
