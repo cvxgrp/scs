@@ -92,17 +92,19 @@ Performance
 SCS is built for large problems. At its default tolerance of :math:`10^{-4}`,
 SCS with the cuDSS GPU backend verifies 85 of the 89 largest LPs (Kennington
 and MIPLIB 2017 relaxations), more than any other solver on the
-:ref:`benchmarks page <benchmarks>`, with the lowest geometric mean time. Of the
-same solvers, SCS also verifies the most of Hans Mittelmann's 37 large LPs (27),
-and on the 40 largest QPs (Maros-Meszaros and QPLIB) only cuOpt's GPU barrier
-verifies more (40, against 39 for SCS). Every solution, from every solver, is
-checked independently against the problem data; the page gives the test sets,
-methodology and raw data.
+:ref:`benchmarks page <benchmarks>`, with the lowest geometric mean time. Of
+the same solvers, SCS also verifies the most of Hans Mittelmann's 37 large LPs
+(27), and it verifies 39 of the 40 largest QPs (Maros-Meszaros and QPLIB),
+behind only cuOpt's GPU barrier (40). On each of these three sets, SCS on the
+CPU verifies more than any other CPU solver on that page, in less time. Over
+all the page's test sets, SDPs and infeasible problems included, SCS verifies
+626 of 663 problems. Every solution is checked independently against the
+problem data; the page gives the test sets, methodology and raw data.
 
 .. figure:: files/bench/landing_grid.png
    :width: 100 %
    :align: center
-   :alt: Performance profiles, verified solves and geometric mean solve times on the largest QPs, largest LPs and the Mittelmann LP set
+   :alt: Performance profiles, verified solves and geometric mean solve times on the largest LPs, the Mittelmann LP set and the largest QPs
 
    Left: performance profiles. Middle: verified solves. Right: shifted
    geometric mean solve time, each failure charged three times the time limit.
@@ -112,9 +114,10 @@ methodology and raw data.
    :align: center
    :alt: Performance profile, verified certificates and geometric mean time to a verified certificate on the 29 infeasible Netlib LPs
 
-   Infeasibility detection, panels as above. A solve here is an infeasibility
-   certificate verified against the problem data; see the
-   :ref:`benchmarks page <bench_infeasible>`.
+   Infeasibility detection, panels as above. On both backends SCS certifies at
+   least 26 of the 29 infeasible Netlib LPs at every target from
+   :math:`10^{-4}` to :math:`10^{-8}`, each certificate verified against the
+   problem data (:ref:`results <bench_infeasible>`).
 
 
 Development
